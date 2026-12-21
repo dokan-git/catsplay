@@ -1,0 +1,129 @@
+package hu.catplay.game
+
+/** Sebességfokozatok: a mozgás- és gyorsulásértékek szorzói. */
+enum class Speed(val factor: Float) {
+    SLOW(0.6f),
+    MEDIUM(1.0f),
+    FAST(1.5f),
+}
+
+/**
+ * A játék MINDEN hangolható paramétere egy helyen.
+ *
+ * Hosszúság- és sebességértékek a képernyő RÖVIDEBB oldalához (s) viszonyítva értendők,
+ * így telefonon és tableten is arányos a játéktér. Sebesség: s/másodperc, gyorsulás: s/mp².
+ * Az időértékek másodpercben vannak. A sebességek közepes fokozatra vonatkoznak,
+ * a [speedFactor] (lásd [Speed]) szorozza őket.
+ */
+data class GameConfig(
+    // ---- Játékidő és sebesség ----
+    val gameDurationSec: Float = 300f,
+    val speedFactor: Float = 1f,
+    /** Egy fizikai lépés legnagyobb hossza; hosszabb képkockát a játék több lépésre bont. */
+    val maxStep: Float = 0.04f,
+
+    // ---- Méretek ----
+    /** Az egér törzsének hossza (orrtól farokcsatlakozásig kb.). */
+    val bodyLength: Float = 0.17f,
+    /** Találati sugár; nagyobb kell legyen, mint a látható sugár (bodyLength / 2). */
+    val hitRadius: Float = 0.12f,
+    /** Ezen belül (de a találati sugáron kívül) egy érintés "közeli mellényúlás". */
+    val fleeTriggerRadius: Float = 0.32f,
+
+    // ---- Mozgás ----
+    val walkSpeedMin: Float = 0.20f,
+    val walkSpeedMax: Float = 0.48f,
+    /** Hirtelen megindulás sebessége egy megállás után. */
+    val burstSpeed: Float = 0.85f,
+    val fleeSpeed: Float = 0.95f,
+    val hideSpeed: Float = 0.45f,
+    val accel: Float = 1.5f,
+    /** Fékezés megálláskor. */
+    val brake: Float = 4.0f,
+    /** Fordulási sebesség (rad/s) futás közben. */
+    val turnRate: Float = 3.0f,
+    val fleeTurnRate: Float = 9.0f,
+    /** Az irányváltások közötti idő. */
+    val retargetMin: Float = 0.3f,
+    val retargetMax: Float = 1.0f,
+    /** Kis (finom) és nagy irányváltás legnagyobb szöge (rad). */
+    val smallTurn: Float = 0.6f,
+    val bigTurn: Float = 1.7f,
+    val bigTurnChance: Float = 0.15f,
+    /** A szélhez ennyire (s-ben) közel az egér a képernyő közepe felé fordul. */
+    val edgeMargin: Float = 0.14f,
+
+    // ---- Futás és megállás ----
+    val runMin: Float = 1.0f,
+    val runMax: Float = 3.5f,
+    val pauseMin: Float = 0.4f,
+    val pauseMax: Float = 1.8f,
+
+    // ---- Menekülés ----
+    /** Annak esélye, hogy egy közeli mellényúlás menekülést vált ki (nem minden!). */
+    val fleeChance: Float = 0.65f,
+    val fleeMin: Float = 0.5f,
+    val fleeMax: Float = 1.0f,
+    /** Menekülés után ennyi ideig nem menekül újra: addig elkapható. */
+    val fleeCooldown: Float = 1.2f,
+    /** Menekülés után ekkora eséllyel megdermed (megállás), különben fut tovább. */
+    val freezeAfterFleeChance: Float = 0.5f,
+
+    // ---- Elkapás ----
+    val caughtDuration: Float = 0.7f,
+    val waitMin: Float = 0.8f,
+    val waitMax: Float = 2.0f,
+    /** Az új megjelenési hely legalább ilyen messze legyen az elkapás helyétől (s-ben). */
+    val respawnMinDistance: Float = 0.5f,
+    val fadeInDuration: Float = 0.5f,
+
+    // ---- Rejtőzés ----
+    /** Futásszakasz végén ekkora eséllyel megy rejtőzni (ha a várakozás lejárt). */
+    val hideChance: Float = 0.35f,
+    val hideFirstMin: Float = 8f,
+    val hideFirstMax: Float = 16f,
+    val hideCooldownMin: Float = 15f,
+    val hideCooldownMax: Float = 30f,
+    val awayMin: Float = 3f,
+    val awayMax: Float = 7f,
+    val hideMaxDuration: Float = 8f,
+
+    // ---- Kilépés ----
+    /** A bal felső sarok oldala (s-ben) és a hosszú érintés ideje. */
+    val exitCornerSize: Float = 0.16f,
+    val exitHoldMillis: Long = 1500L,
+) {
+    /** A látható alak sugara (s-ben). */
+    val visibleRadius: Float get() = bodyLength * 0.5f
+
+    fun validate() {
+        require(gameDurationSec > 0f) { "gameDurationSec" }
+        require(speedFactor > 0f) { "speedFactor" }
+        require(maxStep > 0f) { "maxStep" }
+        require(hitRadius > visibleRadius) { "a találati sugárnak nagyobbnak kell lennie a láthatónál" }
+        require(fleeTriggerRadius > hitRadius) { "fleeTriggerRadius" }
+        requireRange(walkSpeedMin, walkSpeedMax, "walkSpeed")
+        requireRange(retargetMin, retargetMax, "retarget")
+        requireRange(runMin, runMax, "run")
+        requireRange(pauseMin, pauseMax, "pause")
+        requireRange(fleeMin, fleeMax, "flee")
+        requireRange(waitMin, waitMax, "wait")
+        requireRange(hideFirstMin, hideFirstMax, "hideFirst")
+        requireRange(hideCooldownMin, hideCooldownMax, "hideCooldown")
+        requireRange(awayMin, awayMax, "away")
+        for ((name, p) in listOf(
+            "fleeChance" to fleeChance,
+            "bigTurnChance" to bigTurnChance,
+            "freezeAfterFleeChance" to freezeAfterFleeChance,
+            "hideChance" to hideChance,
+        )) require(p in 0f..1f) { name }
+    }
+
+    private fun requireRange(min: Float, max: Float, name: String) {
+        require(min >= 0f && min <= max) { "$name: min <= max szükséges" }
+    }
+
+    companion object {
+        fun forSpeed(speed: Speed) = GameConfig(speedFactor = speed.factor)
+    }
+}
