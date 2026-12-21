@@ -70,7 +70,7 @@ data class GameConfig(
     val freezeAfterFleeChance: Float = 0.5f,
 
     // ---- Elkapás ----
-    val caughtDuration: Float = 0.7f,
+    val caughtDuration: Float = 0.9f,
     val waitMin: Float = 0.8f,
     val waitMax: Float = 2.0f,
     /** Az új megjelenési hely legalább ilyen messze legyen az elkapás helyétől (s-ben). */
@@ -87,6 +87,41 @@ data class GameConfig(
     val awayMin: Float = 3f,
     val awayMax: Float = 7f,
     val hideMaxDuration: Float = 8f,
+
+    // ---- Takarás (levélkupac/hínár): lesés és "ugrás a dudorra" ----
+    val coverCount: Int = 2,
+    /** A takarás sugara (s-ben). */
+    val coverRadius: Float = 0.16f,
+    /** Futásszakasz végén ekkora eséllyel bújik takarás alá (ha a várakozás lejárt). */
+    val coverChance: Float = 0.3f,
+    val coverCooldownMin: Float = 6f,
+    val coverCooldownMax: Float = 14f,
+    val underMin: Float = 1.5f,
+    val underMax: Float = 4.5f,
+
+    // ---- Kikukucskálás a képernyő szélén ----
+    /** Visszatéréskor ekkora eséllyel előbb csak kikukucskál, és esetleg visszahúzódik. */
+    val peekChance: Float = 0.5f,
+    val peekMin: Float = 0.8f,
+    val peekMax: Float = 1.8f,
+    val peekRetreatChance: Float = 0.4f,
+
+    // ---- Változatosság és alkalmazkodás ----
+    /** Vegyes módban ennyi időnként vált prédát (az újdonság ellensúlyozza a megszokást). */
+    val rotateMin: Float = 60f,
+    val rotateMax: Float = 90f,
+    /** Ennyi érintés nélküli idő után a játék "unalmat" érzékel, és vált / meglepetést okoz. */
+    val boredomSec: Float = 25f,
+    /** Ennyi sikertelen érintés után a préda ideiglenesen könnyebben elkapható. */
+    val assistTouches: Int = 10,
+    val assistSeconds: Float = 20f,
+    val assistHitBoost: Float = 1.25f,
+    val assistFleeFactor: Float = 0.3f,
+
+    // ---- Befejezés ----
+    /** A játékidő lejárta után legfeljebb ennyit vár egy sikeres elkapásra, hogy a játék jó élménnyel záruljon (0 = nincs). */
+    val finaleGraceSec: Float = 30f,
+    val finaleSpeedFactor: Float = 0.7f,
 
     // ---- Kilépés ----
     /** A bal felső sarok oldala (s-ben) és a hosszú érintés ideje. */
@@ -116,7 +151,15 @@ data class GameConfig(
             "bigTurnChance" to bigTurnChance,
             "freezeAfterFleeChance" to freezeAfterFleeChance,
             "hideChance" to hideChance,
+            "coverChance" to coverChance,
+            "peekChance" to peekChance,
+            "peekRetreatChance" to peekRetreatChance,
         )) require(p in 0f..1f) { name }
+        requireRange(coverCooldownMin, coverCooldownMax, "coverCooldown")
+        requireRange(underMin, underMax, "under")
+        requireRange(peekMin, peekMax, "peek")
+        requireRange(rotateMin, rotateMax, "rotate")
+        require(finaleGraceSec >= 0f && finaleSpeedFactor > 0f) { "finale" }
     }
 
     private fun requireRange(min: Float, max: Float, name: String) {

@@ -1,6 +1,8 @@
-# CatPlay – androidos macskajáték (MVP)
+# CatPlay – androidos macskajáték
 
-Natív Android (Kotlin, Canvas, egyedi `View`), fekvő tájolású, offline játék, amelyben egy felülnézeti virtuális egér mozog a kijelzőn. A cél a macska vadászösztönének felkeltése. Külső játékmotor, képek és futásidejű függőségek nélkül.
+Natív Android (Kotlin, Canvas, egyedi `View`), fekvő tájolású, offline játék: a kijelzőn élő módon viselkedő préda mozog, a macska pedig a mancsával elkaphatja. Külső játékmotor, képek és futásidejű függőségek nélkül.
+
+**0.2 – mi változott az MVP-hez képest, és miért:** az első változat egyetlen, állandóan egyforma egeret mutatott. A kutatás szerint ez gyorsan unalmassá válik, ezért a játék most változatosabb, és a macska teljes vadászszekvenciáját (lesés → hajsza → ugrás → elkapás) támogatja. Lásd [Kutatási háttér](#kutatási-háttér).
 
 ## Buildelés
 
@@ -12,7 +14,7 @@ Követelmények: JDK 17+, Android SDK (platform 35). Android Studióban a projek
 # eredmény: app/build/outputs/apk/debug/app-debug.apk
 ```
 
-A GitHub Actions munkafolyamat (`.github/workflows/android.yml`) minden pushra lefuttatja a teszteket, és feltölti a debug APK-t artifactként.
+A GitHub Actions munkafolyamat (`.github/workflows/android.yml`) minden pushra lefuttatja a teszteket, és feltölti a debug APK-t artifactként. A debug APK rögzített (nyilvános) debug-kulccsal van aláírva (`app/debug.keystore`), ezért az újabb verzió simán ráfrissíthető a régire (a 0.1 még véletlen kulccsal készült: azt egyszer el kell távolítani).
 
 ## Telepítés
 
@@ -24,55 +26,73 @@ Vagy másold át az APK-t a telefonra/tabletre, és engedélyezd az ismeretlen f
 
 ## Használat
 
-- **Kezdőképernyő:** Játék indítása, sebesség (lassú / közepes / gyors), hang be/ki (alapból ki).
+- **Kezdőképernyő:** Játék indítása; sebesség (lassú / közepes / gyors); préda (**Vegyes** / Egér / Rovar / Hal); hang be/ki (alapból ki).
 - **Játék közben:** teljes képernyő, nincs látható menü vagy gomb. A képernyő bekapcsolva marad; háttérbe kerüléskor a játék (és a játékidő) megáll.
-- **Kilépés a gazdinak:** a **bal felső sarok** hosszú érintése (1,5 mp), vagy az Android vissza művelete. Az eredményképernyő ilyenkor a ténylegesen eltelt játékidőt mutatja.
-- **Játékidő:** alapból 5 perc, utána automatikusan véget ér. Az eredményképernyő a játékidőt, az elkapások számát és egy rövid javaslatot mutat a lezárásra (valódi játék vagy jutalom).
+- **Kilépés a gazdinak:** a **bal felső sarok** hosszú érintése (1,5 mp), vagy az Android vissza művelete.
+- **Játékidő:** alapból 5 perc. Lejártakor a préda lelassul, és a játék az **első sikeres elkapással** ér véget (legfeljebb 30 mp-et vár), hogy a macska jó élménnyel fejezze be.
+- **Eredmény:** játékidő, elkapások, érintések, kedvenc préda, és javaslat a valódi játékkal/jutalommal való lezárásra.
 
-## Az egér viselkedése
+## A játék elemei
 
-Állapotgép (`game/Mouse.kt`), az időzítések részben véletlenszerűek:
+**Három préda, eltérő mozgással és megjelenéssel** (`PreyKind`):
 
-| Állapot | Leírás |
-|---|---|
-| `RUN` | futás változó irányban és sebességgel, finom irányváltásokkal; a szélnél a közép felé fordul |
-| `PAUSE` | rövid, változó hosszú megállás (körbenéz), majd hirtelen megindulás nagyobb sebességgel |
-| `FLEE` | közeli, de sikertelen érintés után – csak részben véletlenül (`fleeChance`) – gyorsan távolodik az érintéstől; utána rövid védett idő, amíg elkapható |
-| `CAUGHT` | találatkor kis összerezzenés, lágy gyűrű, halványodás |
-| `WAIT` | rövid láthatatlan szünet, majd másik helyen, lassan erősödve jelenik meg |
-| `HIDING` / `AWAY` | alkalmanként a legközelebbi szélhez fut, eltűnik, néhány másodperc múlva egy szélről visszatér |
+| Préda | Mozgás | Háttér |
+|---|---|---|
+| Egér | futás–megállás–hirtelen megindulás, menekülés, takarás alá bújás | kékeszöld |
+| Rovar | kicsi, nagyon fürge, szaggatott: rövid száguldások, hosszabb dermedések | sötét okker |
+| Hal | nagyobb, lassú, simán kanyargó úszás | vízkék |
 
-A találati terület nagyobb a látható alaknál. Több ujj egyszerre: csak az újonnan letett ujj számít, és az első találat után az egér azonnal elkapott állapotba kerül, így egy elkapás csak egyszer számít.
+**Vegyes módban** a préda 60–90 másodpercenként másikra vált (mindig más fajtára, mint az előző), új háttérrel és új takarásokkal. A váltás úgy történik, hogy a préda elbújik, és már új fajtaként tér vissza. A háttér lassan úszik át.
+
+**A vadászat szakaszai:**
+- *Keresés / lesés:* a préda alkalmanként **takarás** (levélkupac / tavirózsalevél) alá bújik, ott mozogva dudorként látszik, majd váratlanul kiugrik; a dudorra is lehet "ugrani". A szélen **kikukucskál** (csak az orra látszik), és vagy bevágtat, vagy visszahúzódik.
+- *Hajsza:* közeli mellényúlás után (részben véletlenül) elmenekül.
+- *Elkapás:* a préda vergődik, halványodik, lágy gyűrű jelenik meg, halk hang szól; kis szünet után máshol bukkan fel. A találati terület nagyobb a látható alaknál; több ujj egyszerre sem számít több elkapásnak.
+- Minden érintésre lágy hullám jelenik meg (azonnali visszajelzés a mellényúlásnál is).
+
+**Egyszerű alkalmazkodás** (szabályalapú, nem mesterséges intelligencia; a hatásosságuk hipotézis, valódi macskákon vizsgálandó):
+- *Unalom:* ha 25 mp-ig nincs érintés, a játék prédát vált (vegyes módban) vagy meglepetést okoz (a préda kiszalad és kikukucskálva tér vissza).
+- *Frusztráció ellen:* 10 sikertelen érintés után 20 mp-ig nagyobb a találati sugár és ritkább a menekülés.
+- *Érdeklődés tanulása:* a játék méri az érintések számát fajtánként, és (mozgóátlaggal, a készüléken tárolva) a vegyes módban gyakrabban választja a kedvelt fajtát. Az újdonság így is megmarad: sosem jön ugyanaz kétszer egymás után.
 
 ## Hangolható paraméterek
 
-Mind egy helyen: [`app/src/main/java/hu/catplay/game/GameConfig.kt`](app/src/main/java/hu/catplay/game/GameConfig.kt). A hosszúság- és sebességértékek a képernyő rövidebb oldalához viszonyítottak, ezért minden képernyőméreten arányosak.
+Mind egy helyen: [`GameConfig.kt`](app/src/main/java/hu/catplay/game/GameConfig.kt). A hosszúság- és sebességértékek a képernyő rövidebb oldalához viszonyítottak, ezért minden képernyőméreten arányosak. A fajták eltéréseit az alapértékhez viszonyított arányokkal a [`PreyKind.kt`](app/src/main/java/hu/catplay/game/PreyKind.kt) `forKind` függvénye adja.
 
 | Paraméter(ek) | Jelentés |
 |---|---|
-| `gameDurationSec` | játékidő (300 mp) |
-| `Speed` (SLOW 0,6 / MEDIUM 1,0 / FAST 1,5) | sebességszorzó (`speedFactor`) |
-| `bodyLength`, `hitRadius`, `fleeTriggerRadius` | egér mérete, találati sugár, a "közeli mellényúlás" sugara |
+| `gameDurationSec`, `finaleGraceSec`, `finaleSpeedFactor` | játékidő (300 mp); a végső elkapásra várakozás (30 mp; 0 = nincs) és a lassítás |
+| `Speed` (SLOW 0,6 / MEDIUM 1,0 / FAST 1,5) | sebességszorzó |
+| `bodyLength`, `hitRadius`, `fleeTriggerRadius` | méret, találati sugár, a "közeli mellényúlás" sugara |
 | `walkSpeedMin/Max`, `burstSpeed`, `fleeSpeed`, `hideSpeed`, `accel`, `brake`, `turnRate` | mozgás |
-| `retargetMin/Max`, `smallTurn`, `bigTurn`, `bigTurnChance`, `edgeMargin` | irányváltások |
 | `runMin/Max`, `pauseMin/Max` | futás- és megállásidők |
-| `fleeChance`, `fleeMin/Max`, `fleeCooldown`, `freezeAfterFleeChance` | menekülés |
+| `fleeChance`, `fleeMin/Max`, `fleeCooldown` | menekülés |
 | `caughtDuration`, `waitMin/Max`, `respawnMinDistance`, `fadeInDuration` | elkapás és újramegjelenés |
-| `hideChance`, `hideFirstMin/Max`, `hideCooldownMin/Max`, `awayMin/Max` | rejtőzés |
+| `hideChance`, `hideFirstMin/Max`, `hideCooldownMin/Max`, `awayMin/Max` | rejtőzés a szélen |
+| `coverCount`, `coverRadius`, `coverChance`, `coverCooldownMin/Max`, `underMin/Max` | takarás alá bújás |
+| `peekChance`, `peekMin/Max`, `peekRetreatChance` | kikukucskálás |
+| `rotateMin/Max`, `boredomSec`, `assistTouches`, `assistSeconds`, `assistHitBoost`, `assistFleeFactor` | váltás és alkalmazkodás |
 | `exitCornerSize`, `exitHoldMillis` | kilépő sarok mérete és tartási ideje |
 
 ## Felépítés
 
-- `game/` – tiszta Kotlin, nem függ az Androidtól: `GameConfig`, `Mouse` (állapotgép és mozgás), `GameSession` (játékidő, elkapások, érintés).
-- `GameView` – játékhurok (Choreographer, időalapú), érintéskezelés; `GameRenderer` – Canvas-rajz.
-- `MainActivity`, `GameActivity`, `ResultActivity` – képernyők; `SoundPlayer` – programból előállított halk csippanás (opcionális).
+- `game/` – tiszta Kotlin, nem függ az Androidtól: `GameConfig`, `PreyKind` (fajták), `Prey` (állapotgép és mozgás), `GameSession` (játékidő, váltás, alkalmazkodás, statisztika).
+- `GameView` – játékhurok (Choreographer, időalapú), érintéskezelés; `GameRenderer` – Canvas-rajz (három préda, takarások, témák).
+- `MainActivity`, `GameActivity`, `ResultActivity` – képernyők; `SoundPlayer` – programból előállított halk hangok (opcionális).
 
 ## Tesztek
 
-`app/src/test/java/hu/catplay/game/` (JUnit 4, 29 teszt): állapotváltások (futás, megállás és hirtelen megindulás, menekülés, rejtőzés és visszatérés, elkapás és újramegjelenés), találatkezelés (találati sugár, mellényúlás, ismételt/többujjas érintés), időzítés (időalapú mozgás különböző képkockasebességnél, játékidő vége, sebességfokozatok), különböző képernyőméretek és forgatás.
+`app/src/test/java/hu/catplay/game/` (JUnit 4, 54 teszt): állapotváltások (futás, megállás és hirtelen megindulás, menekülés, rejtőzés, takarás alá bújás és kiugrás, kikukucskálás, elkapás és újramegjelenés, fajtaváltás), találatkezelés, időzítés (időalapú mozgás, játékidő, finálé), alkalmazkodás (váltás, unalom, segítség, statisztika, súlyozás), egy teljes szimulált játék.
+
+## Kutatási háttér
+
+- **Megszokás (habituáció):** állandó játékszerrel három alkalom után a játék szinte teljesen kialszik, egy kontrasztos új tárgy viszont erős, "visszapattanó" játékot vált ki (Southamptoni Egyetem, felnőtt macskák tárgyjátékáról szóló tanulmányok). → fajtaváltás, eltérő háttér, új takarások.
+- **A vadászszekvencia és a lezárás:** a macska a keresés–lesés–hajsza–ugrás–elkapás teljes sorát várja; a hiányzó elkapás (pl. lézerpontnál) frusztráló, ezért sikeres elkapással kell zárni (International Cat Care; CFA). → takarás, kikukucskálás, lassított finálé.
+- **Mozgás és látás:** a macska a mozgásra reagál, és a kék–sárga tartományt látja jól; a zsákmány szaggatottan, megtorpanva mozog. → szaggatott rovar, kék/sárga/szürke árnyalatok.
+- A hang másodlagos, ezért halk és opcionális.
 
 ## Korlátok
 
-- Az első verziót valódi eszközön és valódi macskán még **nem** próbáltuk ki; a mechanika hangolása (sebesség, méret, szünetek, menekülési esély) ezután várható a `GameConfig.kt` értékeivel.
-- Az egér megjelenése és az érintésérzet emulátoron/eszközön ellenőrzendő.
-- Az Android-réteget (nézet, rajzolás, activity-k) a fejlesztői környezetben nem lehetett Gradle-lel lefordítani; ezt az első buildnél (helyben vagy GitHub Actionsben) kell megerősíteni.
+- A játékot valódi eszközön és valódi macskán még **nem** próbáltuk ki; a mechanika hangolása a `GameConfig.kt` értékeivel várható. Az alkalmazkodás hatása hipotézis.
+- A megjelenés és az érintésérzet eszközön ellenőrzendő.
+- Játék csak felügyelettel, rövid (néhány perces) alkalmakkal; végül valódi játék vagy jutalom. Érdemes képernyővédő fóliát használni.

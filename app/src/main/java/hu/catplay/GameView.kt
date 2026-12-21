@@ -21,7 +21,8 @@ class GameView(
     private val onEnd: () -> Unit,
 ) : View(context) {
 
-    private val renderer = GameRenderer(session.config)
+    private val renderer = GameRenderer()
+    private var lastDashCount = 0
     private var running = false
     private var lastFrameNanos = 0L
     private var exitPointerId = NO_POINTER
@@ -38,6 +39,10 @@ class GameView(
                 session.update(dt.coerceIn(0f, MAX_FRAME_SEC))
             }
             lastFrameNanos = frameTimeNanos
+            if (session.prey.dashCount != lastDashCount) {
+                lastDashCount = session.prey.dashCount
+                sound?.playRustle()
+            }
             invalidate()
             if (session.finished) {
                 running = false
@@ -74,7 +79,7 @@ class GameView(
     }
 
     override fun onDraw(canvas: Canvas) {
-        renderer.draw(canvas, session.mouse)
+        renderer.draw(canvas, session.prey)
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -85,7 +90,9 @@ class GameView(
                 val i = event.actionIndex
                 val x = event.getX(i)
                 val y = event.getY(i)
-                if (session.touchDown(x, y) == TouchResult.HIT) sound?.playCatch()
+                renderer.addRipple(x, y)
+                val kind = session.prey.kind
+                if (session.touchDown(x, y) == TouchResult.HIT) sound?.playCatch(kind)
                 if (exitPointerId == NO_POINTER && inExitCorner(x, y)) {
                     exitPointerId = event.getPointerId(i)
                     postDelayed(exitRunnable, session.config.exitHoldMillis)

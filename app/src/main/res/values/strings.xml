@@ -1,18 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">CatPlay</string>
-    <string name="tagline">Macskajáték – egér a kijelzőn</string>
+    <string name="tagline">Macskajáték – élő módon viselkedő préda a kijelzőn</string>
     <string name="start_game">Játék indítása</string>
     <string name="speed_label">Sebesség</string>
     <string name="speed_slow">Lassú</string>
     <string name="speed_medium">Közepes</string>
     <string name="speed_fast">Gyors</string>
+    <string name="prey_label">Préda</string>
+    <string name="prey_mix">Vegyes</string>
+    <string name="prey_mouse">Egér</string>
+    <string name="prey_insect">Rovar</string>
+    <string name="prey_fish">Hal</string>
     <string name="sound_on">Hang: be</string>
     <string name="sound_off">Hang: ki</string>
     <string name="exit_hint">Kilépés játék közben: tartsd lenyomva a bal felső sarkot 1,5 másodpercig, vagy használd az Android vissza műveletét.</string>
     <string name="result_title">Vége a játéknak</string>
     <string name="result_time">Játékidő: %1$s</string>
     <string name="result_catches">Elkapások száma: %1$d</string>
+    <string name="result_touches">Érintések száma: %1$d</string>
+    <string name="result_favorite">Kedvenc préda: %1$s</string>
     <string name="result_suggestion">Zárd le a játékot valódi játékkal vagy jutalommal: adj a macskának játékegeret vagy horgászbotot, esetleg egy kis jutalomfalatot, hogy a vadászat sikerrel érjen véget.</string>
     <string name="result_again">Új játék</string>
     <string name="result_menu">Kezdőképernyő</string>

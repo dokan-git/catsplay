@@ -6,10 +6,12 @@ import android.os.Bundle
 import android.view.WindowManager
 import hu.catplay.game.GameConfig
 import hu.catplay.game.GameSession
+import kotlin.random.Random
 
 /** A játék képernyője: teljes képernyő, látható menük és gombok nélkül. */
 class GameActivity : Activity() {
 
+    private lateinit var settings: Settings
     private lateinit var session: GameSession
     private lateinit var gameView: GameView
     private var sound: SoundPlayer? = null
@@ -18,7 +20,13 @@ class GameActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val settings = Settings(this)
-        session = GameSession(GameConfig.forSpeed(settings.speed))
+        this.settings = settings
+        session = GameSession(
+            GameConfig.forSpeed(settings.speed),
+            Random.Default,
+            settings.mode,
+            settings.rates(),
+        )
         sound = if (settings.sound) SoundPlayer() else null
         gameView = GameView(this, session, sound, ::endGame)
         setContentView(gameView)
@@ -58,10 +66,13 @@ class GameActivity : Activity() {
         if (ended) return
         ended = true
         gameView.pauseGame()
+        settings.mergeRates(session.engagementRates())
         startActivity(
             Intent(this, ResultActivity::class.java)
                 .putExtra(ResultActivity.EXTRA_SECONDS, session.elapsed)
-                .putExtra(ResultActivity.EXTRA_CATCHES, session.catches),
+                .putExtra(ResultActivity.EXTRA_CATCHES, session.catches)
+                .putExtra(ResultActivity.EXTRA_TOUCHES, session.touches)
+                .putExtra(ResultActivity.EXTRA_FAVORITE, session.favoriteKind()?.ordinal ?: -1),
         )
         finish()
     }

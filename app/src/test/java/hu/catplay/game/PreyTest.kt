@@ -15,10 +15,10 @@ private const val H = 1000f
 private const val S = 1000f
 private const val DT = 1f / 60f
 
-private fun newMouse(cfg: GameConfig = GameConfig(), seed: Int = 1): Mouse =
-    Mouse(cfg, Random(seed)).also { it.resize(W, H) }
+private fun newMouse(cfg: GameConfig = GameConfig(), seed: Int = 1): Prey =
+    Prey(cfg, Random(seed)).also { it.resize(W, H) }
 
-private fun Mouse.step(seconds: Float, dt: Float = DT) {
+private fun Prey.step(seconds: Float, dt: Float = DT) {
     var t = 0f
     while (t < seconds) {
         update(dt)
@@ -27,7 +27,7 @@ private fun Mouse.step(seconds: Float, dt: Float = DT) {
 }
 
 /** Addig léptet, míg a feltétel igaz nem lesz (vagy el nem fogy az idő); igaz, ha teljesült. */
-private fun Mouse.stepUntil(maxSeconds: Float, cond: (Mouse) -> Boolean): Boolean {
+private fun Prey.stepUntil(maxSeconds: Float, cond: (Prey) -> Boolean): Boolean {
     var t = 0f
     while (t < maxSeconds) {
         if (cond(this)) return true
@@ -37,7 +37,7 @@ private fun Mouse.stepUntil(maxSeconds: Float, cond: (Mouse) -> Boolean): Boolea
     return cond(this)
 }
 
-class MouseStateTest {
+class PreyStateTest {
 
     @Test
     fun spawnsVisibleInsideFieldAndIsCatchable() {
@@ -49,9 +49,9 @@ class MouseStateTest {
 
     @Test
     fun runsVariablyPausesAndStaysInsideFieldWhenNotHiding() {
-        val cfg = GameConfig(hideChance = 0f)
+        val cfg = GameConfig(hideChance = 0f, coverChance = 0f, peekChance = 0f)
         val m = newMouse(cfg)
-        val states = mutableSetOf<MouseState>()
+        val states = mutableSetOf<PreyState>()
         var minSpeed = Float.MAX_VALUE
         var maxSpeed = 0f
         var headingChanges = 0
@@ -66,7 +66,7 @@ class MouseStateTest {
             states += m.state
             assertTrue("x=${m.x}", m.x in 0f..W)
             assertTrue("y=${m.y}", m.y in 0f..H)
-            if (m.state == MouseState.RUN) {
+            if (m.state == PreyState.RUN) {
                 minSpeed = minOf(minSpeed, m.speed)
                 maxSpeed = maxOf(maxSpeed, m.speed)
             }
@@ -74,11 +74,11 @@ class MouseStateTest {
             lastHeading = m.heading
             distance += hypot(m.x - lx, m.y - ly)
             lx = m.x; ly = m.y
-            if (m.state == MouseState.PAUSE && prev != MouseState.PAUSE) pausesStarted++
+            if (m.state == PreyState.PAUSE && prev != PreyState.PAUSE) pausesStarted++
             prev = m.state
         }
-        assertTrue("RUN kell", MouseState.RUN in states)
-        assertTrue("PAUSE kell", MouseState.PAUSE in states)
+        assertTrue("RUN kell", PreyState.RUN in states)
+        assertTrue("PAUSE kell", PreyState.PAUSE in states)
         assertTrue("sokszor megáll: $pausesStarted", pausesStarted >= 15)
         assertTrue("változó sebesség: $minSpeed..$maxSpeed", maxSpeed - minSpeed > 0.25f * S)
         assertTrue("sokszor változik az irány", headingChanges > 500)
@@ -87,13 +87,13 @@ class MouseStateTest {
 
     @Test
     fun pauseEndsWithSuddenBurst() {
-        val cfg = GameConfig(hideChance = 0f)
+        val cfg = GameConfig(hideChance = 0f, coverChance = 0f, peekChance = 0f)
         val m = newMouse(cfg)
         m.beginPause(0.5f)
-        assertEquals(MouseState.PAUSE, m.state)
+        assertEquals(PreyState.PAUSE, m.state)
         m.step(0.3f)
         assertTrue("megálláskor lassul (${m.speed})", m.speed < 0.05f * S)
-        assertTrue(m.stepUntil(2f) { it.state == MouseState.RUN })
+        assertTrue(m.stepUntil(2f) { it.state == PreyState.RUN })
         // A megindulás pillanatában a sebesség a normál futásnál nagyobb.
         assertEquals(cfg.burstSpeed * S, m.speed, 1f)
         assertTrue(m.speed > cfg.walkSpeedMax * S)
@@ -102,23 +102,23 @@ class MouseStateTest {
     @Test
     fun hidesAtTheEdgeThenReturnsLater() {
         val cfg = GameConfig(
-            hideChance = 1f, hideFirstMin = 0f, hideFirstMax = 0f,
+            hideChance = 1f, coverChance = 0f, peekChance = 0f, hideFirstMin = 0f, hideFirstMax = 0f,
             hideCooldownMin = 100f, hideCooldownMax = 100f, awayMin = 2f, awayMax = 2f,
         )
         val m = newMouse(cfg, seed = 3)
-        assertTrue("rejtőzni indul", m.stepUntil(30f) { it.state == MouseState.HIDING })
-        assertTrue("eltűnik", m.stepUntil(15f) { it.state == MouseState.AWAY })
+        assertTrue("rejtőzni indul", m.stepUntil(30f) { it.state == PreyState.HIDING })
+        assertTrue("eltűnik", m.stepUntil(15f) { it.state == PreyState.AWAY })
         assertFalse(m.visible)
         // A képernyőn kívül van, és ott nem is kapható el.
         assertTrue(m.x < 0f || m.x > W || m.y < 0f || m.y > H)
         assertEquals(TouchResult.IGNORED, m.onTouch(m.x, m.y))
         // A beállított ~2 mp eltűnés után visszatér.
         var away = 0f
-        while (m.state == MouseState.AWAY && away < 10f) {
+        while (m.state == PreyState.AWAY && away < 10f) {
             m.update(DT); away += DT
         }
         assertEquals(2f, away, 0.1f)
-        assertEquals(MouseState.RUN, m.state)
+        assertEquals(PreyState.RUN, m.state)
         assertTrue(m.visible)
         // Végül beér a képernyőre.
         assertTrue(m.stepUntil(8f) { it.x in 0f..W && it.y in 0f..H })
@@ -132,7 +132,7 @@ class MouseStateTest {
         // A látható alakon kívül, de a találati sugáron belül is találat.
         val d = (m.visibleRadiusPx + m.hitRadiusPx) / 2f
         assertEquals(TouchResult.HIT, m.onTouch(1000f + d, 500f))
-        assertEquals(MouseState.CAUGHT, m.state)
+        assertEquals(PreyState.CAUGHT, m.state)
         assertFalse(m.catchable)
     }
 
@@ -154,12 +154,12 @@ class MouseStateTest {
 
     @Test
     fun nearMissMakesMouseFleeAwayFromTouch() {
-        val m = newMouse(GameConfig(fleeChance = 1f, hideChance = 0f))
+        val m = newMouse(GameConfig(fleeChance = 1f, hideChance = 0f, coverChance = 0f, peekChance = 0f))
         m.beginRun(burst = false, newHeading = 0f)
         m.placeAt(1000f, 500f)
         val touchX = 800f // 200 px = 0.2 s: a találati és a menekülési sugár között
         assertEquals(TouchResult.FLEE, m.onTouch(touchX, 500f))
-        assertEquals(MouseState.FLEE, m.state)
+        assertEquals(PreyState.FLEE, m.state)
         val before = hypot(m.x - touchX, m.y - 500f)
         m.step(0.4f)
         val after = hypot(m.x - touchX, m.y - 500f)
@@ -188,7 +188,7 @@ class MouseStateTest {
 
     @Test
     fun mouseIsCatchableWhileFleeing_andDuringCooldownAfterwards() {
-        val cfg = GameConfig(fleeChance = 1f, hideChance = 0f)
+        val cfg = GameConfig(fleeChance = 1f, hideChance = 0f, coverChance = 0f, peekChance = 0f)
         val m = newMouse(cfg)
         m.beginRun(burst = false, newHeading = 0f)
         m.placeAt(700f, 500f)
@@ -202,22 +202,22 @@ class MouseStateTest {
 
     @Test
     fun fleeCooldownProtectsAfterFleeAndThenExpires() {
-        val cfg = GameConfig(fleeChance = 1f, hideChance = 0f)
+        val cfg = GameConfig(fleeChance = 1f, hideChance = 0f, coverChance = 0f, peekChance = 0f)
         val m = newMouse(cfg)
         m.beginRun(burst = false, newHeading = 0f)
         m.placeAt(700f, 500f)
         assertEquals(TouchResult.FLEE, m.onTouch(500f, 500f))
-        assertTrue(m.stepUntil(3f) { it.state != MouseState.FLEE })
+        assertTrue(m.stepUntil(3f) { it.state != PreyState.FLEE })
         // Rögtön a menekülés után védett időszak: nincs újabb menekülés.
         assertEquals(TouchResult.MISS, m.onTouch(m.x - 200f, m.y))
         m.step(cfg.fleeCooldown + 0.1f)
-        assertTrue(m.state == MouseState.RUN || m.state == MouseState.PAUSE)
+        assertTrue(m.state == PreyState.RUN || m.state == PreyState.PAUSE)
         assertEquals(TouchResult.FLEE, m.onTouch(m.x - 200f, m.y))
     }
 
     @Test
     fun caughtMouseReactsDisappearsThenReappearsElsewhere() {
-        val cfg = GameConfig(hideChance = 0f)
+        val cfg = GameConfig(hideChance = 0f, coverChance = 0f, peekChance = 0f)
         val m = newMouse(cfg)
         m.placeAt(500f, 500f)
         assertEquals(TouchResult.HIT, m.onTouch(500f, 500f))
@@ -227,16 +227,16 @@ class MouseStateTest {
         var lastAlpha = m.alpha
         val limit = 60 * 10
         var i = 0
-        while (i++ < limit && !(m.visible && m.state != MouseState.CAUGHT)) {
+        while (i++ < limit && !(m.visible && m.state != PreyState.CAUGHT)) {
             m.update(DT)
             if (seen.last() != m.state) seen += m.state
-            if (m.state == MouseState.CAUGHT) {
+            if (m.state == PreyState.CAUGHT) {
                 if (m.alpha > lastAlpha + 1e-4f) alphaOk = false
                 lastAlpha = m.alpha
             }
-            if (m.state == MouseState.WAIT) waitTime += DT
+            if (m.state == PreyState.WAIT) waitTime += DT
         }
-        assertEquals(listOf(MouseState.CAUGHT, MouseState.WAIT, MouseState.PAUSE), seen)
+        assertEquals(listOf(PreyState.CAUGHT, PreyState.WAIT, PreyState.PAUSE), seen)
         assertTrue("az elkapás alatt halványul, nem villog", alphaOk)
         assertTrue("kis szünet: $waitTime", waitTime in (cfg.waitMin - 0.05f)..(cfg.waitMax + 0.05f))
         assertTrue("másik helyen jelenik meg", hypot(m.x - 500f, m.y - 500f) >= cfg.respawnMinDistance * S - 1f)
@@ -255,7 +255,7 @@ class MouseStateTest {
         assertEquals(TouchResult.IGNORED, m.onTouch(500f, 500f))
         m.step(0.3f) // még CAUGHT
         assertEquals(TouchResult.IGNORED, m.onTouch(500f, 500f))
-        m.stepUntil(5f) { it.state == MouseState.WAIT }
+        m.stepUntil(5f) { it.state == PreyState.WAIT }
         assertEquals(TouchResult.IGNORED, m.onTouch(500f, 500f))
     }
 
@@ -298,7 +298,7 @@ class MouseStateTest {
 
     @Test
     fun resizeKeepsMouseProportionallyInsideNewField() {
-        val m = newMouse(GameConfig(hideChance = 0f))
+        val m = newMouse(GameConfig(hideChance = 0f, coverChance = 0f, peekChance = 0f))
         m.step(5f)
         m.resize(1000f, 2000f)
         assertTrue(m.x in 0f..1000f && m.y in 0f..2000f)
@@ -312,7 +312,7 @@ class MouseStateTest {
             2400f to 1080f, 1280f to 720f, 2560f to 1600f, 1920f to 1200f, 800f to 480f,
         )
         for ((w, h) in sizes) {
-            val m = Mouse(GameConfig(hideChance = 0f), Random(7))
+            val m = Prey(GameConfig(hideChance = 0f, coverChance = 0f, peekChance = 0f), Random(7))
             m.resize(w, h)
             repeat(60 * 60) {
                 m.update(DT)
@@ -335,6 +335,6 @@ class MouseStateTest {
         walkSpeedMin = 0.3f, walkSpeedMax = 0.3f,
         retargetMin = 1000f, retargetMax = 1000f,
         runMin = 1000f, runMax = 1000f,
-        hideChance = 0f, edgeMargin = 0.01f,
+        hideChance = 0f, coverChance = 0f, peekChance = 0f, edgeMargin = 0.01f,
     )
 }

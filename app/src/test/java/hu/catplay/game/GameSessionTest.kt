@@ -15,7 +15,7 @@ class GameSessionTest {
     @Test
     fun gameEndsAtConfiguredDuration_independentOfFrameRate() {
         for (dt in listOf(1f / 30f, 1f / 60f, 1f / 144f)) {
-            val s = session()
+            val s = session(GameConfig(finaleGraceSec = 0f))
             var t = 0.0
             var frames = 0
             while (!s.finished && frames < 100_000) {
@@ -30,7 +30,7 @@ class GameSessionTest {
 
     @Test
     fun irregularFramesStillEndAtDuration() {
-        val s = session(GameConfig(gameDurationSec = 20f))
+        val s = session(GameConfig(gameDurationSec = 20f, finaleGraceSec = 0f))
         val r = Random(5)
         var t = 0.0
         while (!s.finished) {
@@ -48,30 +48,30 @@ class GameSessionTest {
 
     @Test
     fun finishedSessionIgnoresUpdatesAndTouches() {
-        val s = session(GameConfig(gameDurationSec = 1f))
+        val s = session(GameConfig(gameDurationSec = 1f, finaleGraceSec = 0f))
         s.update(1.5f)
         assertTrue(s.finished)
         assertEquals(1f, s.elapsed, 1e-4f)
-        val x = s.mouse.x
+        val x = s.prey.x
         s.update(1f)
-        assertEquals(x, s.mouse.x, 0f)
-        s.mouse.placeAt(500f, 500f)
+        assertEquals(x, s.prey.x, 0f)
+        s.prey.placeAt(500f, 500f)
         assertEquals(TouchResult.IGNORED, s.touchDown(500f, 500f))
         assertEquals(0, s.catches)
     }
 
     @Test
     fun hugeFrameIsSplitIntoStableSteps() {
-        val s = session(GameConfig(hideChance = 0f))
+        val s = session(GameConfig(hideChance = 0f, coverChance = 0f, peekChance = 0f))
         s.update(5f)
         assertEquals(5f, s.elapsed, 1e-3f)
-        assertTrue(s.mouse.x in 0f..2000f && s.mouse.y in 0f..1000f)
+        assertTrue(s.prey.x in 0f..2000f && s.prey.y in 0f..1000f)
     }
 
     @Test
     fun simultaneousMultiTouchCountsASingleCatch() {
-        val s = session()
-        s.mouse.placeAt(1000f, 500f)
+        val s = session(GameConfig(finaleGraceSec = 0f))
+        s.prey.placeAt(1000f, 500f)
         val results = listOf(
             s.touchDown(1000f, 500f),
             s.touchDown(1010f, 505f),
@@ -83,16 +83,16 @@ class GameSessionTest {
         assertEquals(1, s.catches)
         // Később, amikor az egér újra megjelent, új elkapás számít.
         var guard = 0
-        while (!(s.mouse.catchable) && guard++ < 60 * 20) s.update(1f / 60f)
-        assertTrue(s.mouse.catchable)
-        assertEquals(TouchResult.HIT, s.touchDown(s.mouse.x, s.mouse.y))
+        while (!(s.prey.catchable) && guard++ < 60 * 20) s.update(1f / 60f)
+        assertTrue(s.prey.catchable)
+        assertEquals(TouchResult.HIT, s.touchDown(s.prey.x, s.prey.y))
         assertEquals(2, s.catches)
     }
 
     @Test
     fun missesAndFleesDoNotCountAsCatches() {
         val s = session(GameConfig(fleeChance = 1f))
-        s.mouse.placeAt(1000f, 500f)
+        s.prey.placeAt(1000f, 500f)
         assertEquals(TouchResult.FLEE, s.touchDown(800f, 500f))
         assertEquals(TouchResult.IGNORED, s.touchDown(0f, 0f))
         assertEquals(0, s.catches)
@@ -107,8 +107,8 @@ class GameSessionTest {
         while (t < 60f) {
             s.update(1f / 60f)
             t += 1f / 60f
-            if (t - lastTap > 0.7f && s.mouse.catchable) {
-                s.touchDown(s.mouse.x, s.mouse.y)
+            if (t - lastTap > 0.7f && s.prey.catchable) {
+                s.touchDown(s.prey.x, s.prey.y)
                 lastTap = t
             }
         }

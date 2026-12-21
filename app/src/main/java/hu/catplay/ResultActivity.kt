@@ -7,6 +7,7 @@ import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import hu.catplay.game.PreyKind
 import hu.catplay.game.formatPlayTime
 
 /** A játék végén: játékidő, elkapások száma és javaslat a lezárásra. */
@@ -16,7 +17,9 @@ class ResultActivity : Activity() {
         super.onCreate(savedInstanceState)
         val seconds = intent.getFloatExtra(EXTRA_SECONDS, 0f)
         val catches = intent.getIntExtra(EXTRA_CATCHES, 0)
-        setContentView(buildUi(seconds, catches))
+        val touches = intent.getIntExtra(EXTRA_TOUCHES, 0)
+        val favorite = PreyKind.entries.getOrNull(intent.getIntExtra(EXTRA_FAVORITE, -1))
+        setContentView(buildUi(seconds, catches, touches, favorite))
         SystemUi.hide(window)
     }
 
@@ -25,7 +28,7 @@ class ResultActivity : Activity() {
         if (hasFocus) SystemUi.hide(window)
     }
 
-    private fun buildUi(seconds: Float, catches: Int): ScrollView {
+    private fun buildUi(seconds: Float, catches: Int, touches: Int, favorite: PreyKind?): ScrollView {
         val pad = Ui.dp(this, 24f)
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -43,6 +46,23 @@ class ResultActivity : Activity() {
             Ui.text(this, getString(R.string.result_catches, catches), 24f).apply { gravity = Gravity.CENTER },
             top(6f),
         )
+        column.addView(
+            Ui.text(this, getString(R.string.result_touches, touches), 18f, Ui.TEXT_DIM).apply { gravity = Gravity.CENTER },
+            top(4f),
+        )
+        if (favorite != null && touches >= 5) {
+            val name = getString(
+                when (favorite) {
+                    PreyKind.MOUSE -> R.string.prey_mouse
+                    PreyKind.INSECT -> R.string.prey_insect
+                    PreyKind.FISH -> R.string.prey_fish
+                },
+            )
+            column.addView(
+                Ui.text(this, getString(R.string.result_favorite, name), 18f, Ui.TEXT_DIM).apply { gravity = Gravity.CENTER },
+                top(2f),
+            )
+        }
         column.addView(
             Ui.text(this, getString(R.string.result_suggestion), 16f, Ui.TEXT_DIM).apply {
                 gravity = Gravity.CENTER
@@ -81,5 +101,7 @@ class ResultActivity : Activity() {
     companion object {
         const val EXTRA_SECONDS = "seconds"
         const val EXTRA_CATCHES = "catches"
+        const val EXTRA_TOUCHES = "touches"
+        const val EXTRA_FAVORITE = "favorite"
     }
 }
