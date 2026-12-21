@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">CatPlay</string>
-    <string name="tagline">Macskajáték – élő módon viselkedő préda a kijelzőn</string>
+    <string name="tagline">Macskajáték – egyszerre több, élőn viselkedő préda a kijelzőn</string>
     <string name="start_game">Játék indítása</string>
     <string name="speed_label">Sebesség</string>
     <string name="speed_slow">Lassú</string>
@@ -12,6 +12,15 @@
     <string name="prey_mouse">Egér</string>
     <string name="prey_insect">Rovar</string>
     <string name="prey_fish">Hal</string>
+    <string name="prey_bird">Madár</string>
+    <string name="style_label">Játékmód</string>
+    <string name="style_hunt">Vadászat</string>
+    <string name="style_hide">Bújócska</string>
+    <string name="start_hint">Koppints: indítás · kétszer koppints gyorsan: indítás kamerafelvétellel</string>
+    <string name="rec_starting">● Felvétel indul…</string>
+    <string name="rec_denied">Kamera-engedély nélkül nincs felvétel – a játék felvétel nélkül indul</string>
+    <string name="result_rec_saved">● Felvétel mentve: %1$s</string>
+    <string name="result_rec_failed">A felvétel nem indult el (nincs kamera vagy engedély).</string>
     <string name="sound_on">Hang: be</string>
     <string name="sound_off">Hang: ki</string>
     <string name="exit_hint">Kilépés játék közben: tartsd lenyomva a bal felső sarkot 1,5 másodpercig, vagy használd az Android vissza műveletét.</string>

@@ -30,7 +30,67 @@ class GameRenderer {
         PreyKind.MOUSE to Theme(Color.parseColor("#35565E"), Color.parseColor("#294249")),
         PreyKind.INSECT to Theme(Color.parseColor("#5A4C34"), Color.parseColor("#3E3524")),
         PreyKind.FISH to Theme(Color.parseColor("#1F5C8E"), Color.parseColor("#143F66")),
+        PreyKind.BIRD to Theme(Color.parseColor("#4B6B3A"), Color.parseColor("#33502A")),
     )
+
+    // Színváltozatok (a figurák színben is eltérnek): kék/sárga/szürke árnyalatok és erős fényességkülönbség.
+    private val mouseVariants = intArrayOf(
+        Color.parseColor("#C9A66B"), Color.parseColor("#AEB6BD"), Color.parseColor("#E9DDA8"), Color.parseColor("#8DA2C9"),
+    )
+    private val insectVariants = intArrayOf(
+        Color.parseColor("#5FD3E8"), Color.parseColor("#F2D44A"), Color.parseColor("#B79BF0"), Color.parseColor("#4B8EF0"),
+    )
+    private val fishVariants = intArrayOf(
+        Color.parseColor("#F2B134"), Color.parseColor("#F1EBDD"), Color.parseColor("#D8E24A"), Color.parseColor("#9CC8F0"),
+    )
+
+    /** Madár: törzs, szárny, farktoll 1, farktoll 2, tarajtoll. */
+    private val birdVariants = arrayOf(
+        intArrayOf(Color.parseColor("#F2C230"), Color.parseColor("#3C7BE0"), Color.parseColor("#F08A24"), Color.parseColor("#2FB3A8"), Color.parseColor("#E8523C")),
+        intArrayOf(Color.parseColor("#3C8CE8"), Color.parseColor("#F5D33D"), Color.parseColor("#F2F2F2"), Color.parseColor("#7A5CD6"), Color.parseColor("#F5D33D")),
+        intArrayOf(Color.parseColor("#9A6AE0"), Color.parseColor("#F2C230"), Color.parseColor("#40C0E8"), Color.parseColor("#F08A24"), Color.parseColor("#F2F2F2")),
+        intArrayOf(Color.parseColor("#E8EEF2"), Color.parseColor("#2FB3A8"), Color.parseColor("#F2C230"), Color.parseColor("#3C7BE0"), Color.parseColor("#F08A24")),
+    )
+
+    private fun shade(c: Int, f: Float): Int {
+        fun ch(v: Int) = if (f >= 0f) (v + (255 - v) * f).toInt() else (v * (1f + f)).toInt()
+        return Color.argb(Color.alpha(c), ch(Color.red(c)).coerceIn(0, 255), ch(Color.green(c)).coerceIn(0, 255), ch(Color.blue(c)).coerceIn(0, 255))
+    }
+
+    private fun applyVariant(kind: PreyKind, variant: Int) {
+        val v = ((variant % 4) + 4) % 4
+        when (kind) {
+            PreyKind.MOUSE -> {
+                val c = mouseVariants[v]
+                furPaint.color = c
+                furBack.color = shade(c, 0.18f)
+                furHead.color = shade(c, 0.06f)
+                furLeg.color = shade(c, -0.2f)
+            }
+            PreyKind.INSECT -> {
+                val c = insectVariants[v]
+                shellPaint.color = c
+                shellLine.color = shade(c, -0.55f)
+            }
+            PreyKind.FISH -> {
+                val c = fishVariants[v]
+                fishBody.color = c
+                fishBelly.color = shade(c, 0.3f)
+                fishFin.color = Color.argb(200, Color.red(shade(c, -0.15f)), Color.green(shade(c, -0.15f)), Color.blue(shade(c, -0.15f)))
+                fishStripe.color = shade(c, -0.4f)
+            }
+            PreyKind.BIRD -> {
+                val b = birdVariants[v]
+                birdBody.color = b[0]
+                birdHead.color = shade(b[0], 0.1f)
+                birdWing.color = b[1]
+                birdWingTip.color = shade(b[1], -0.3f)
+                birdTail1.color = b[2]
+                birdTail2.color = b[3]
+                birdCrest.color = b[4]
+            }
+        }
+    }
 
     private var width = 0f
     private var height = 0f
@@ -84,6 +144,18 @@ class GameRenderer {
     private val fishEyeWhite = fill("#F4F8FA")
     private val fishPupil = fill("#101820")
 
+    // madár
+    private val birdBody = fill("#F2C230")
+    private val birdHead = fill("#F5CD50")
+    private val birdWing = fill("#3C7BE0")
+    private val birdWingTip = fill("#2A58A8")
+    private val birdTail1 = fill("#F08A24")
+    private val birdTail2 = fill("#2FB3A8")
+    private val birdCrest = fill("#E8523C")
+    private val birdBeak = fill("#F08A24")
+    private val birdEye = fill("#141414")
+    private val birdEyeShine = fill("#FFFFFF")
+
     // takarás
     private val leafPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bumpPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(45, 255, 250, 230) }
@@ -116,17 +188,21 @@ class GameRenderer {
         ripples.add(Ripple(x, y, System.nanoTime()))
     }
 
-    fun draw(canvas: Canvas, prey: Prey) {
+    fun draw(canvas: Canvas, preys: List<Prey>, covers: List<Cover>) {
         val now = System.nanoTime()
         val dt = if (lastNanos == 0L) 0f else ((now - lastNanos) / 1e9f).coerceIn(0f, 0.1f)
         lastNanos = now
-        updateTheme(prey.themeKind, dt)
+        val first = preys[0]
+        // Egyfajta préda: a fajta háttere; vegyes figuráknál semleges (egér) háttér.
+        val theme = if (preys.all { it.themeKind == first.themeKind }) first.themeKind else PreyKind.MOUSE
+        updateTheme(theme, dt)
 
         canvas.drawRect(0f, 0f, width, height, background)
-        drawRipples(canvas, now, prey.fieldScale)
-        if (prey.state == PreyState.CAUGHT) drawCaughtRing(canvas, prey)
-        drawPrey(canvas, prey)
-        for (c in prey.covers) drawCover(canvas, c, prey)
+        drawRipples(canvas, now, first.fieldScale)
+        for (p in preys) if (p.state == PreyState.CAUGHT) drawCaughtRing(canvas, p)
+        // A nagyobbak alulra, a kisebbek fölé.
+        for (i in preys.indices.reversed()) drawPrey(canvas, preys[i])
+        for (c in covers) drawCover(canvas, c, preys, theme == PreyKind.FISH)
     }
 
     // ------------------------------------------------------------------ háttér
@@ -189,13 +265,19 @@ class GameRenderer {
         val alpha = prey.alpha
         if (alpha <= 0.01f) return
 
+        applyVariant(prey.kind, prey.variant)
         val unit = prey.bodyLengthPx * prey.drawScale
         var angle = Math.toDegrees(prey.heading.toDouble()).toFloat()
-        if (prey.state == PreyState.PAUSE) angle += sin(prey.tailPhase * 2.2f) * 3f
+        if (prey.state == PreyState.STALL || prey.state == PreyState.PAUSE) angle += sin(prey.tailPhase * 2.2f) * 3f
         if (prey.state == PreyState.PEEK) angle += sin(prey.tailPhase * 3f) * 4f
         if (prey.state == PreyState.CAUGHT) angle += sin(prey.stateTime * 45f) * 10f * (1f - prey.caughtProgress)
         canvas.save()
-        canvas.translate(prey.x, prey.y)
+        if (prey.state == PreyState.HELD) {
+            ringPaint.strokeWidth = 0.01f * prey.fieldScale
+            ringPaint.color = Color.argb(120, 255, 244, 200)
+            canvas.drawCircle(prey.x + prey.drawDx, prey.y + prey.drawDy, prey.bodyLengthPx * (0.55f + 0.08f * sin(prey.stateTime * 18f)), ringPaint)
+        }
+        canvas.translate(prey.x + prey.drawDx, prey.y + prey.drawDy)
         canvas.rotate(angle)
         canvas.scale(unit, unit)
         val layered = alpha < 0.99f
@@ -204,6 +286,7 @@ class GameRenderer {
             PreyKind.MOUSE -> drawMouse(canvas, prey)
             PreyKind.INSECT -> drawInsect(canvas, prey)
             PreyKind.FISH -> drawFish(canvas, prey)
+            PreyKind.BIRD -> drawBird(canvas, prey)
         }
         if (layered) canvas.restore()
         canvas.restore()
@@ -318,6 +401,55 @@ class GameRenderer {
         canvas.drawCircle(0.375f, 0.10f, 0.022f, fishPupil)
     }
 
+    /** Színes tollú madár felülnézetben; szökkenéskor megnő, a szárnyai kinyílnak, az árnyéka kisebb marad. */
+    private fun drawBird(canvas: Canvas, prey: Prey) {
+        val h = prey.hop
+        shadowPaint.alpha = (70 * (1f - 0.5f * h)).toInt()
+        oval.set(-0.40f, -0.24f, 0.46f, 0.26f)
+        canvas.drawOval(oval, shadowPaint)
+        shadowPaint.alpha = 70
+
+        val lift = 1f + 0.28f * h
+        canvas.scale(lift, lift)
+        val flap = 0.05f + 0.20f * h
+        val peck = if (prey.state == PreyState.PAUSE || prey.state == PreyState.STALL) sin(prey.tailPhase * 5f) * 0.03f else 0f
+
+        // farktollak (legyezőszerűen)
+        for (i in -2..2) {
+            val a = i * 0.28f
+            val paint = if (i % 2 == 0) birdTail1 else birdTail2
+            path.reset()
+            path.moveTo(-0.28f, i * 0.02f)
+            path.lineTo(-0.72f + 0.04f * kotlin.math.abs(i), i * 0.16f + a * 0.2f)
+            path.lineTo(-0.66f + 0.04f * kotlin.math.abs(i), i * 0.16f + 0.09f)
+            path.close()
+            canvas.drawPath(path, paint)
+        }
+        // törzs
+        oval.set(-0.36f, -0.20f, 0.30f, 0.20f)
+        canvas.drawOval(oval, birdBody)
+        // szárnyak
+        for (side in intArrayOf(-1, 1)) {
+            oval.set(-0.30f, if (side < 0) -0.20f - flap else 0.04f, 0.14f, if (side < 0) -0.04f else 0.20f + flap)
+            canvas.drawOval(oval, birdWing)
+            oval.set(-0.34f, if (side < 0) -0.19f - flap else 0.10f, -0.08f, if (side < 0) -0.10f else 0.19f + flap)
+            canvas.drawOval(oval, birdWingTip)
+        }
+        // fej, taraj, csőr, szem
+        canvas.drawCircle(0.34f + peck, 0f, 0.15f, birdHead)
+        for (i in -1..1) canvas.drawCircle(0.28f + peck, i * 0.06f, 0.045f, birdCrest)
+        path.reset()
+        path.moveTo(0.46f + peck, -0.05f)
+        path.lineTo(0.62f + peck, 0f)
+        path.lineTo(0.46f + peck, 0.05f)
+        path.close()
+        canvas.drawPath(path, birdBeak)
+        canvas.drawCircle(0.38f + peck, -0.075f, 0.028f, birdEye)
+        canvas.drawCircle(0.38f + peck, 0.075f, 0.028f, birdEye)
+        canvas.drawCircle(0.39f + peck, -0.083f, 0.009f, birdEyeShine)
+        canvas.drawCircle(0.39f + peck, 0.067f, 0.009f, birdEyeShine)
+    }
+
     private fun drawLeg(canvas: Canvas, cx: Float, cy: Float, paint: Paint) {
         oval.set(cx - 0.09f, cy - 0.05f, cx + 0.09f, cy + 0.05f)
         canvas.drawOval(oval, paint)
@@ -325,14 +457,14 @@ class GameRenderer {
 
     // ------------------------------------------------------------------ takarás
 
-    /** Levélkupac (egér, rovar) vagy tavirózsalevelek (hal). Takarás alatt a kupac "matat" a préda fölött. */
-    private fun drawCover(canvas: Canvas, c: Cover, prey: Prey) {
+    /** Levélkupac (szárazföldön) vagy tavirózsalevelek (víz). Takarás alatt a kupac "matat" a préda fölött. */
+    private fun drawCover(canvas: Canvas, c: Cover, preys: List<Prey>, water: Boolean) {
         val rnd = Random(c.seed)
-        val water = prey.kind == PreyKind.FISH
-        val under = prey.underCover?.seed == c.seed
-        val shiftX = if (under) (prey.x - c.x) * 0.22f else 0f
-        val shiftY = if (under) (prey.y - c.y) * 0.22f else 0f
-        val jitter = if (under) sin(prey.tailPhase * 7f) * 4f else 0f
+        val prey = preys.firstOrNull { it.underCover?.seed == c.seed }
+        val under = prey != null
+        val shiftX = if (prey != null) (prey.x - c.x) * 0.22f else 0f
+        val shiftY = if (prey != null) (prey.y - c.y) * 0.22f else 0f
+        val jitter = if (prey != null) sin(prey.tailPhase * 7f) * 4f else 0f
 
         // alsó, mozdulatlan réteg, majd a dudor fölött elmozduló felső réteg
         for (layer in 0..1) {
@@ -355,6 +487,6 @@ class GameRenderer {
                 canvas.restore()
             }
         }
-        if (under) canvas.drawCircle(prey.x, prey.y, c.r * 0.32f, bumpPaint)
+        if (prey != null && under) canvas.drawCircle(prey.x, prey.y, c.r * 0.32f, bumpPaint)
     }
 }

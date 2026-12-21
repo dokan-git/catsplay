@@ -19,6 +19,7 @@ class SoundPlayer {
         PreyKind.MOUSE to build(chirp(1900.0, 2800.0, 0.11, 0.22)),
         PreyKind.INSECT to build(chirp(3000.0, 3800.0, 0.07, 0.18)),
         PreyKind.FISH to build(chirp(420.0, 950.0, 0.12, 0.24)),
+        PreyKind.BIRD to build(chirp(2600.0, 4200.0, 0.09, 0.2)),
     )
     private val rustleTrack: AudioTrack? = build(rustle(0.16, 0.10))
     private var lastRustle = 0L

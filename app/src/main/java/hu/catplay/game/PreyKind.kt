@@ -3,17 +3,28 @@ package hu.catplay.game
 import kotlin.math.min
 
 /** A préda fajtája: eltérő mozgásmintával, mérettel és megjelenéssel (az újdonság tartja fenn az érdeklődést). */
-enum class PreyKind { MOUSE, INSECT, FISH }
+enum class PreyKind { MOUSE, INSECT, FISH, BIRD }
+
+/** Játékstílus: vadászat (a préda menekül/bujkál), vagy bújócska (szakaszosan a rejtekhely felé settenkedik; megfogva remeg). */
+enum class PlayStyle { HUNT, HIDE }
 
 /** Játékmód: egyetlen préda, vagy "vegyes" (a játék időnként prédát vált). */
 enum class PreyMode(val kinds: List<PreyKind>) {
-    MIX(listOf(PreyKind.MOUSE, PreyKind.INSECT, PreyKind.FISH)),
+    MIX(listOf(PreyKind.MOUSE, PreyKind.INSECT, PreyKind.FISH, PreyKind.BIRD)),
     MOUSE(listOf(PreyKind.MOUSE)),
     INSECT(listOf(PreyKind.INSECT)),
     FISH(listOf(PreyKind.FISH)),
+    BIRD(listOf(PreyKind.BIRD)),
 }
 
 /** Takarás (levélkupac / hínár), amely alá a préda bújhat; a macska a mozgó dudort látja. */
+fun GameConfig.sized(scale: Float): GameConfig =
+    if (scale == 1f) this else copy(
+        bodyLength = bodyLength * scale,
+        hitRadius = hitRadius * scale,
+        fleeTriggerRadius = fleeTriggerRadius * scale,
+    )
+
 data class Cover(val x: Float, val y: Float, val r: Float, val seed: Int)
 
 /**
@@ -25,7 +36,7 @@ fun GameConfig.forKind(kind: PreyKind): GameConfig = when (kind) {
 
     // Kicsi, nagyon fürge, szaggatott: rövid száguldások és hosszabb dermedések.
     PreyKind.INSECT -> copy(
-        bodyLength = bodyLength * 0.6f,
+        // A legkisebb figura mérete az egér mérete: a rovar sem kisebb ennél (a nagyobbakat a [sized] adja).
         hitRadius = hitRadius * 0.85f,
         fleeTriggerRadius = fleeTriggerRadius * 0.9f,
         walkSpeedMin = walkSpeedMin * 1.4f,
@@ -73,5 +84,25 @@ fun GameConfig.forKind(kind: PreyKind): GameConfig = when (kind) {
         pauseMax = pauseMax * 0.35f,
         fleeChance = min(1f, fleeChance * 1.1f),
         hideChance = hideChance * 0.5f,
+    )
+
+    // Ugráló: rövid szökkenések (a hossz a hopPeriod-tól függ), közben megállások, gyors fejmozdulatok.
+    PreyKind.BIRD -> copy(
+        hitRadius = hitRadius * 1.05f,
+        walkSpeedMin = walkSpeedMin * 0.9f,
+        walkSpeedMax = walkSpeedMax * 0.95f,
+        burstSpeed = burstSpeed * 1.1f,
+        fleeSpeed = fleeSpeed * 1.1f,
+        accel = accel * 2f,
+        brake = brake * 2f,
+        turnRate = turnRate * 1.8f,
+        retargetMin = retargetMin * 0.7f,
+        retargetMax = retargetMax * 0.7f,
+        bigTurnChance = 0.25f,
+        runMin = runMin * 0.6f,
+        runMax = runMax * 0.6f,
+        pauseMin = pauseMin * 0.6f,
+        pauseMax = pauseMax * 0.9f,
+        hopPeriod = 0.42f,
     )
 }

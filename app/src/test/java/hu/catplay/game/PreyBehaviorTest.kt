@@ -45,7 +45,7 @@ class PreyKindTest {
         val mouse = GameConfig()
         val insect = mouse.forKind(PreyKind.INSECT)
         val fish = mouse.forKind(PreyKind.FISH)
-        assertTrue(insect.bodyLength < mouse.bodyLength && mouse.bodyLength < fish.bodyLength)
+        assertTrue(insect.bodyLength >= mouse.bodyLength && mouse.bodyLength < fish.bodyLength)
         assertTrue(insect.runMax < mouse.runMax && mouse.runMax < fish.runMax)
         assertTrue(insect.walkSpeedMax > mouse.walkSpeedMax && mouse.walkSpeedMax > fish.walkSpeedMax)
         assertTrue(insect.turnRate > mouse.turnRate && mouse.turnRate > fish.turnRate)

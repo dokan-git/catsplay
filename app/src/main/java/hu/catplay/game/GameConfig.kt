@@ -123,6 +123,32 @@ data class GameConfig(
     val finaleGraceSec: Float = 30f,
     val finaleSpeedFactor: Float = 0.7f,
 
+    // ---- Ugráló mozgás (madár): 0 = nincs ----
+    /** Egy ugrás (levegőben + földön) ideje másodpercben. */
+    val hopPeriod: Float = 0f,
+    /** Az ugrásciklus mekkora része a levegőben töltött idő. */
+    val hopAirFraction: Float = 0.6f,
+
+    // ---- Bújócska mód: szakaszos mozgás a rejtekhely felé ----
+    /** Állás ideje két szakasz között. */
+    val seekWaitMin: Float = 1f,
+    val seekWaitMax: Float = 3f,
+    /** Egy haladási szakasz hossza és sebessége (s/mp). */
+    val seekMoveMin: Float = 0.5f,
+    val seekMoveMax: Float = 1.2f,
+    val seekSpeed: Float = 0.24f,
+    /** Az irány véletlen kitérése (rad) a rejtekhely felé vezető úton. */
+    val seekWobble: Float = 0.9f,
+    /** Állás után ekkora eséllyel vált néhány másodpercre folyamatos, véletlen mozgásra. */
+    val seekRunChance: Float = 0.2f,
+    val seekRunMin: Float = 2f,
+    val seekRunMax: Float = 4.5f,
+    /** Állás közben ekkora eséllyel (egyszer) helyben mozog és lüktet. */
+    val wiggleChance: Float = 0.7f,
+    /** Megfogva ennyiszeresére nő, és remeg (a remegés az s-nek ennyiszerese). */
+    val heldScale: Float = 1.4f,
+    val heldShake: Float = 0.012f,
+
     // ---- Kilépés ----
     /** A bal felső sarok oldala (s-ben) és a hosszú érintés ideje. */
     val exitCornerSize: Float = 0.16f,
@@ -159,6 +185,11 @@ data class GameConfig(
         requireRange(underMin, underMax, "under")
         requireRange(peekMin, peekMax, "peek")
         requireRange(rotateMin, rotateMax, "rotate")
+        requireRange(seekWaitMin, seekWaitMax, "seekWait")
+        requireRange(seekMoveMin, seekMoveMax, "seekMove")
+        requireRange(seekRunMin, seekRunMax, "seekRun")
+        require(seekRunChance in 0f..1f && wiggleChance in 0f..1f) { "seek chances" }
+        require(hopPeriod >= 0f && hopAirFraction in 0.1f..1f) { "hop" }
         require(finaleGraceSec >= 0f && finaleSpeedFactor > 0f) { "finale" }
     }
 

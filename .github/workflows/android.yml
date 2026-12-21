@@ -20,19 +20,25 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Unit tesztek és debug APK
         run: ./gradlew testDebugUnitTest assembleDebug
+      - name: APK átnevezése verziószámmal
+        id: ver
+        run: |
+          VER=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/CatPlay-${VER}-debug.apk"
+          echo "ver=${VER}" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
-          name: catplay-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
-
+          name: catplay-${{ steps.ver.outputs.ver }}-debug-apk
+          path: dist/*.apk
       - name: APK közzététele az apk ágon (csak main)
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         run: |
-          mkdir /tmp/apkpub && cp app/build/outputs/apk/debug/app-debug.apk /tmp/apkpub/CatPlay-debug.apk
+          mkdir /tmp/apkpub && cp dist/*.apk /tmp/apkpub/
           cd /tmp/apkpub
           git init -q -b apk
           git config user.name "github-actions"
           git config user.email "actions@users.noreply.github.com"
-          git add CatPlay-debug.apk
-          git commit -qm "Debug APK ${GITHUB_SHA}"
+          git add .
+          git commit -qm "Debug APK ${{ steps.ver.outputs.ver }} (${GITHUB_SHA})"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" apk

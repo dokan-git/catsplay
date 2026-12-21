@@ -3,6 +3,7 @@ package hu.catplay.game
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -20,8 +21,11 @@ import kotlin.random.Random
  *  UNDER   – takarás alatt mozog (csak a dudor látszik), onnan váratlanul kiugrik
  *  AWAY    – a képernyőn kívül rejtőzik, később visszatér
  *  PEEK    – a szélen csak az orra látszik ki; lesi a macskát, majd bevágtat vagy visszahúzódik
+ *  STALL   – (bújócska) áll 1-3 mp-ig, néha helyben mozog és lüktet
+ *  CREEP   – (bújócska) rövid szakaszon, kanyargósan halad a rejtekhely felé
+ *  HELD    – (bújócska) megfogták: nagyobb és remeg; elengedve menekül a rejtekhelyre
  */
-enum class PreyState { RUN, PAUSE, FLEE, CAUGHT, WAIT, HIDING, UNDER, AWAY, PEEK }
+enum class PreyState { RUN, PAUSE, FLEE, CAUGHT, WAIT, HIDING, UNDER, AWAY, PEEK, STALL, CREEP, HELD }
 
 /** Egy érintés hatása a prédára. */
 enum class TouchResult {
@@ -43,13 +47,26 @@ class Prey(
     private val base: GameConfig,
     private val rnd: Random = Random.Default,
     initialKind: PreyKind = PreyKind.MOUSE,
+    /** Méretszorzó (>= 1): a legkisebb figura az alapméret, a többi csak nagyobb. */
+    val sizeScale: Float = 1f,
+    /** Színváltozat sorszáma (a megjelenítés a fajta palettájából választ). */
+    val variant: Int = 0,
+    val style: PlayStyle = PlayStyle.HUNT,
 ) {
     var kind = initialKind; private set
 
     /** A jelenlegi fajtához tartozó tényleges beállítások. */
-    var cfg: GameConfig = base.forKind(initialKind); private set
+    var cfg: GameConfig = base.forKind(initialKind).sized(sizeScale); private set
 
-    var covers: List<Cover> = emptyList(); private set
+    private var ownCovers: List<Cover> = emptyList()
+
+    /** Ha meg van adva, a takarások közösek a többi préda-figurával. */
+    var coverSource: (() -> List<Cover>)? = null
+
+    val covers: List<Cover> get() = coverSource?.invoke() ?: ownCovers
+
+    /** Elhagyhatja-e a képernyőt (a [GameSession] állítja be: legyen mindig látható figura). */
+    var canLeave: () -> Boolean = { true }
 
     /** Segítő üzemmód: nagyobb találati sugár és ritkább menekülés (frusztráció ellen). */
     var assist = false
@@ -77,6 +94,17 @@ class Prey(
 
     var caughtX = 0f; private set
     var caughtY = 0f; private set
+
+    /** Ugrás magassága 0..1 (madár): a megjelenítés ebből rajzolja a szökkenést. */
+    var hop = 0f; private set
+    private var hopPhase = 0f
+    private var seekCoverIdx = -1
+    private var seekTx = 0f
+    private var seekTy = 0f
+    private var wobble = 0f
+    private var wobbleLeft = 0f
+    private var wiggleStart = -10f
+    private var wiggleLen = 0f
 
     private var pendingKind: PreyKind? = null
     private var stateDuration = 0f
@@ -119,8 +147,41 @@ class Prey(
     val catchable: Boolean
         get() = when (state) {
             PreyState.RUN, PreyState.PAUSE, PreyState.FLEE, PreyState.HIDING,
-            PreyState.UNDER, PreyState.PEEK -> true
+            PreyState.UNDER, PreyState.PEEK, PreyState.STALL, PreyState.CREEP -> true
             else -> false
+        }
+
+    /** Jelen van-e a képernyőn (kikukucskáló orr vagy elkapás utáni eltűnés nem számít). */
+    val present: Boolean
+        get() = when (state) {
+            PreyState.WAIT, PreyState.AWAY, PreyState.CAUGHT -> false
+            else -> true
+        }
+
+    /** Biztosan a képernyőn marad (nem tart a szél felé, nem kukucskál). */
+    val staying: Boolean
+        get() = when (state) {
+            PreyState.WAIT, PreyState.AWAY, PreyState.CAUGHT, PreyState.PEEK -> false
+            PreyState.HIDING -> hideCoverIdx >= 0
+            else -> true
+        }
+
+    val held: Boolean get() = state == PreyState.HELD
+
+    private val wiggling: Boolean get() = state == PreyState.STALL && stateTime >= wiggleStart && stateTime <= wiggleStart + wiggleLen
+
+    /** Rajzolási eltolás (remegés megfogva, rezgés helyben mozgáskor), képpontban. */
+    val drawDx: Float
+        get() = when {
+            state == PreyState.HELD -> sin(stateTime * 71f) * cfg.heldShake * fieldScale
+            wiggling -> sin(stateTime * 43f) * 0.006f * fieldScale
+            else -> 0f
+        }
+    val drawDy: Float
+        get() = when {
+            state == PreyState.HELD -> cos(stateTime * 83f + 1f) * cfg.heldShake * fieldScale
+            wiggling -> cos(stateTime * 37f) * 0.004f * fieldScale
+            else -> 0f
         }
 
     val bodyLengthPx: Float get() = cfg.bodyLength * fieldScale
@@ -144,7 +205,12 @@ class Prey(
     val drawScale: Float
         get() {
             val p = caughtProgress
-            return if (state == PreyState.CAUGHT) 1f + 0.2f * sin(PI.toFloat() * p) - 0.6f * p * p else 1f
+            return when {
+                state == PreyState.CAUGHT -> 1f + 0.2f * sin(PI.toFloat() * p) - 0.6f * p * p
+                state == PreyState.HELD -> 1f + (cfg.heldScale - 1f) * min(1f, stateTime / 0.12f)
+                wiggling -> 1f + 0.08f * (0.5f + 0.5f * sin(stateTime * 2f * PI.toFloat() * 2.4f))
+                else -> 1f
+            }
         }
 
     /** A takarás, amely alatt a préda éppen mozog (ha van ilyen). */
@@ -163,7 +229,7 @@ class Prey(
         if (first) {
             hideCooldownLeft = rnd.range(cfg.hideFirstMin, cfg.hideFirstMax)
             coverCooldownLeft = rnd.range(cfg.coverCooldownMin * 0.5f, cfg.coverCooldownMax * 0.5f)
-            covers = makeCovers()
+            if (coverSource == null) ownCovers = makeCovers()
             spawn(0f, 0f, false)
         } else {
             val fx = w / ow
@@ -172,7 +238,9 @@ class Prey(
             caughtX *= fx; caughtY *= fy
             hideTx *= fx; hideTy *= fy
             underTx *= fx; underTy *= fy
-            covers = covers.map { Cover(it.x * fx, it.y * fy, cfg.coverRadius * fieldScale, it.seed) }
+            val ratio = min(w, h) / min(ow, oh)
+            ownCovers = ownCovers.map { Cover(it.x * fx, it.y * fy, it.r * ratio, it.seed) }
+            seekTx *= fx; seekTy *= fy
         }
     }
 
@@ -194,6 +262,9 @@ class Prey(
             PreyState.HIDING -> updateHiding(dt)
             PreyState.UNDER -> updateUnder(dt)
             PreyState.PEEK -> if (finale || stateTime >= stateDuration) endPeek()
+            PreyState.STALL -> updateStall(dt)
+            PreyState.CREEP -> updateCreep(dt)
+            PreyState.HELD -> speed = 0f
             PreyState.AWAY -> if (stateTime >= stateDuration) reenter()
             PreyState.CAUGHT -> {
                 speed = 0f
@@ -211,13 +282,14 @@ class Prey(
         if (!catchable) return TouchResult.IGNORED
         val d = hypot(tx - x, ty - y)
         if (d <= hitRadiusPx) {
-            catchNow()
+            if (style == PlayStyle.HIDE) grab() else catchNow()
             return TouchResult.HIT
         }
         if (d > cfg.fleeTriggerRadius * fieldScale) return TouchResult.IGNORED
         // Közeli mellényúlás: csak nyugodt állapotban, védett időn kívül, részben véletlenül reagál.
         val canFlee = !finale && fleeCooldownLeft <= 0f &&
-            (state == PreyState.RUN || state == PreyState.PAUSE || state == PreyState.UNDER || state == PreyState.PEEK)
+            (state == PreyState.RUN || state == PreyState.PAUSE || state == PreyState.UNDER || state == PreyState.PEEK ||
+                state == PreyState.STALL || state == PreyState.CREEP)
         val chance = cfg.fleeChance * (if (assist) cfg.assistFleeFactor else 1f)
         if (canFlee && rnd.nextFloat() < chance) {
             when (state) {
@@ -241,7 +313,8 @@ class Prey(
         if (k == kind && pendingKind == null) return
         pendingKind = k
         when (state) {
-            PreyState.RUN, PreyState.PAUSE, PreyState.FLEE -> if (!finale) beginHidingEdge()
+            PreyState.RUN, PreyState.PAUSE, PreyState.FLEE, PreyState.STALL, PreyState.CREEP ->
+                if (!finale && canLeave()) beginHidingEdge()
             PreyState.PEEK -> duck()
             else -> {} // UNDER / HIDING / AWAY / WAIT / CAUGHT: a váltás magától megtörténik
         }
@@ -249,7 +322,27 @@ class Prey(
 
     /** Meglepetés unalom ellen: a préda kiszalad a szélre, és kikukucskálva tér vissza. */
     fun provoke() {
-        if (!finale && pendingKind == null && (state == PreyState.RUN || state == PreyState.PAUSE)) beginHidingEdge()
+        if (!finale && pendingKind == null && canLeave() &&
+            (state == PreyState.RUN || state == PreyState.PAUSE || state == PreyState.STALL || state == PreyState.CREEP)
+        ) {
+            beginHidingEdge()
+        }
+    }
+
+    /** Ha a képernyő kiürülne, a préda azonnal visszatér. */
+    fun forceAppear() {
+        if (state == PreyState.WAIT || state == PreyState.AWAY) spawn(caughtX, caughtY, state == PreyState.WAIT)
+    }
+
+    /**
+     * Bújócska: a megfogott préda elengedése. Menekülni próbál a legközelebbi rejtekhely felé.
+     * @return igaz, ha a préda meg volt fogva.
+     */
+    fun release(): Boolean {
+        if (state != PreyState.HELD) return false
+        val c = covers.getOrNull(if (covers.isEmpty()) -1 else nearestCover())
+        if (c != null) beginFlee(2f * x - c.x, 2f * y - c.y) else beginFlee(fieldW / 2f, fieldH / 2f)
+        return true
     }
 
     /** A játékidő lejárt: lassabb, nem menekülő préda, hogy a játék sikeres elkapással végződhessen. */
@@ -271,6 +364,14 @@ class Prey(
     /** A préda áthelyezése (pl. tesztekhez). */
     fun placeAt(px: Float, py: Float) {
         x = px; y = py
+    }
+
+    /** Bújócska: állás 1-3 mp-ig; közben néha helyben mozog és lüktet. */
+    fun beginStall(duration: Float = rnd.range(cfg.seekWaitMin, cfg.seekWaitMax) * (if (finale) 1.4f else 1f)) {
+        setState(PreyState.STALL)
+        stateDuration = duration
+        wiggleLen = rnd.range(0.5f, 1.1f)
+        wiggleStart = if (rnd.nextFloat() < cfg.wiggleChance) rnd.range(0.1f, max(0.1f, duration - 0.4f)) else -10f
     }
 
     fun beginPause(duration: Float = rnd.range(cfg.pauseMin, cfg.pauseMax) * (if (finale) 1.5f else 1f)) {
@@ -330,6 +431,10 @@ class Prey(
     }
 
     private fun endRun() {
+        if (style == PlayStyle.HIDE) {
+            beginStall()
+            return
+        }
         if (!finale) {
             if (coverCooldownLeft <= 0f && covers.isNotEmpty() && rnd.nextFloat() < cfg.coverChance) {
                 beginHidingCover(nearestCover())
@@ -360,7 +465,9 @@ class Prey(
         clampToField()
         if (stateTime >= stateDuration) {
             fleeCooldownLeft = cfg.fleeCooldown
-            if (rnd.nextFloat() < cfg.freezeAfterFleeChance) beginPause() else beginRun(burst = false)
+            if (style == PlayStyle.HIDE) {
+                if (!finale && covers.isNotEmpty()) beginHidingCover(nearestCover()) else beginStall()
+            } else if (rnd.nextFloat() < cfg.freezeAfterFleeChance) beginPause() else beginRun(burst = false)
         }
     }
 
@@ -385,6 +492,66 @@ class Prey(
                 stateDuration = rnd.range(cfg.awayMin, cfg.awayMax) * (if (finale) 0.3f else 1f)
                 speed = 0f
             }
+        }
+    }
+
+    private fun updateStall(dt: Float) {
+        speed = max(0f, speed - cfg.brake * fieldScale * speedF * dt)
+        if (speed > 0f) {
+            move(dt)
+            clampToField()
+        }
+        if (stateTime < stateDuration) return
+        if (rnd.nextFloat() < cfg.seekRunChance) {
+            // Néha folyamatos, véletlen mozgásra vált.
+            beginRun(burst = false)
+            runLeft = rnd.range(cfg.seekRunMin, cfg.seekRunMax)
+        } else {
+            beginCreep()
+        }
+    }
+
+    private fun beginCreep() {
+        val cs = covers
+        if (finale || cs.isEmpty()) {
+            seekCoverIdx = -1
+            val m = cfg.edgeMargin * fieldScale
+            seekTx = rnd.range(m, max(m, fieldW - m))
+            seekTy = rnd.range(m, max(m, fieldH - m))
+        } else {
+            var idx = rnd.nextInt(cs.size)
+            if (cs.size > 1 && idx == seekCoverIdx) idx = (idx + 1) % cs.size
+            seekCoverIdx = idx
+            seekTx = cs[idx].x
+            seekTy = cs[idx].y
+        }
+        setState(PreyState.CREEP)
+        stateDuration = rnd.range(cfg.seekMoveMin, cfg.seekMoveMax)
+        wobbleLeft = 0f
+    }
+
+    /** Rövid haladás a rejtekhely felé, kanyargós (véletlen irányeltérésű) úton. */
+    private fun updateCreep(dt: Float) {
+        val s = fieldScale * speedF
+        wobbleLeft -= dt
+        if (wobbleLeft <= 0f) {
+            wobble = rnd.range(-cfg.seekWobble, cfg.seekWobble)
+            wobbleLeft = rnd.range(0.15f, 0.4f)
+        }
+        val dist = hypot(seekTx - x, seekTy - y)
+        val calm = min(1f, dist / (0.25f * fieldScale))
+        targetHeading = normAngle(atan2(seekTy - y, seekTx - x) + wobble * calm)
+        steer(targetHeading, cfg.turnRate * 2f * dt)
+        approachSpeed(cfg.seekSpeed * s, cfg.accel * s * dt)
+        move(dt)
+        clampToField()
+        val c = covers.getOrNull(seekCoverIdx)
+        if (c != null && !finale && dist < c.r * 0.5f) {
+            beginUnder(seekCoverIdx)
+        } else if (c == null && dist < 0.05f * fieldScale) {
+            beginStall()
+        } else if (stateTime >= stateDuration) {
+            beginStall()
         }
     }
 
@@ -422,6 +589,9 @@ class Prey(
         coverCooldownLeft = rnd.range(cfg.coverCooldownMin, cfg.coverCooldownMax)
         if (pendingKind != null) {
             beginHidingEdge()
+        } else if (style == PlayStyle.HIDE) {
+            seekCoverIdx = underIdx
+            beginStall()
         } else {
             // Váratlan kiugrás a takarásból.
             beginRun(burst = true, newHeading = rnd.range(-PI.toFloat(), PI.toFloat()))
@@ -504,10 +674,14 @@ class Prey(
 
     /** A kikukucskálás vége: bevágtat, vagy gyorsan visszahúzódik. */
     private fun endPeek() {
-        if (!finale && rnd.nextFloat() < cfg.peekRetreatChance) duck() else beginRun(burst = true, newHeading = heading)
+        if (!finale && rnd.nextFloat() < cfg.peekRetreatChance && canLeave()) duck() else beginRun(burst = true, newHeading = heading)
     }
 
     private fun duck() {
+        if (!canLeave()) {
+            beginRun(burst = true, newHeading = heading)
+            return
+        }
         setState(PreyState.AWAY)
         stateDuration = rnd.range(0.8f, 2.0f)
         speed = 0f
@@ -517,8 +691,8 @@ class Prey(
         val k = pendingKind ?: return
         pendingKind = null
         kind = k
-        cfg = base.forKind(k)
-        covers = makeCovers()
+        cfg = base.forKind(k).sized(sizeScale)
+        if (coverSource == null) ownCovers = makeCovers()
         peeked = false
     }
 
@@ -529,6 +703,15 @@ class Prey(
         entering = false
         peeked = false
         setState(PreyState.CAUGHT)
+    }
+
+    private fun grab() {
+        caughtX = x
+        caughtY = y
+        speed = 0f
+        entering = false
+        peeked = false
+        setState(PreyState.HELD)
     }
 
     /** Megjelenés egy új helyen, lehetőleg messze az [avoidX],[avoidY] ponttól. */
@@ -556,25 +739,11 @@ class Prey(
         speed = 0f
         entering = false
         appearTime = 0f
-        beginPause()
+        if (style == PlayStyle.HIDE) beginStall() else beginPause()
     }
 
-    private fun makeCovers(): List<Cover> {
-        val r = cfg.coverRadius * fieldScale
-        val m = r * 1.3f
-        val list = ArrayList<Cover>()
-        repeat(cfg.coverCount) {
-            var px = fieldW / 2f
-            var py = fieldH / 2f
-            for (t in 0 until 20) {
-                px = rnd.range(m, max(m, fieldW - m))
-                py = rnd.range(m, max(m, fieldH - m))
-                if (list.all { hypot(px - it.x, py - it.y) >= 2.2f * r }) break
-            }
-            list += Cover(px, py, r, rnd.nextInt())
-        }
-        return list
-    }
+    private fun makeCovers(): List<Cover> =
+        makeCoverList(cfg.coverCount, cfg.coverRadius * fieldScale, fieldW, fieldH, rnd, varied = false)
 
     // ------------------------------------------------------------------ mozgás
 
@@ -624,9 +793,30 @@ class Prey(
         speed += d.coerceIn(-maxDelta, maxDelta)
     }
 
+    /** Ugráló mozgás: a sebesség a levegőben töltött szakaszra összpontosul (átlaga változatlan). */
+    private fun hopFactor(dt: Float): Float {
+        if (cfg.hopPeriod <= 0f) return 1f
+        if (speed < 0.03f * fieldScale) {
+            hop = 0f
+            return 1f
+        }
+        hopPhase += dt / cfg.hopPeriod
+        val frac = hopPhase - floor(hopPhase)
+        val air = cfg.hopAirFraction
+        return if (frac < air) {
+            val sh = sin(PI.toFloat() * frac / air)
+            hop = sh
+            sh * PI.toFloat() / (2f * air)
+        } else {
+            hop = 0f
+            0f
+        }
+    }
+
     private fun move(dt: Float) {
-        x += cos(heading) * speed * dt
-        y += sin(heading) * speed * dt
+        val f = hopFactor(dt)
+        x += cos(heading) * speed * f * dt
+        y += sin(heading) * speed * f * dt
         // Egy teljes lépésciklus a törzshossz ~0,6-szorosa.
         gaitPhase += (2f * PI.toFloat()) * speed * dt / (0.6f * cfg.bodyLength * fieldScale)
     }
@@ -640,4 +830,23 @@ private fun normAngle(a: Float): Float {
     while (r > PI.toFloat()) r -= twoPi
     while (r < -PI.toFloat()) r += twoPi
     return r
+}
+
+
+/** Takarások (levélkupac / tavirózsalevél) véletlen, egymást nem fedő elhelyezése. */
+fun makeCoverList(count: Int, baseR: Float, fieldW: Float, fieldH: Float, rnd: Random, varied: Boolean): List<Cover> {
+    val list = ArrayList<Cover>()
+    repeat(count) { i ->
+        val r = if (varied) baseR * (1f + 0.35f * i) else baseR
+        val m = r * 1.3f
+        var px = fieldW / 2f
+        var py = fieldH / 2f
+        for (t in 0 until 30) {
+            px = rnd.range(m, max(m, fieldW - m))
+            py = rnd.range(m, max(m, fieldH - m))
+            if (list.all { hypot(px - it.x, py - it.y) >= 1.1f * (r + it.r) }) break
+        }
+        list += Cover(px, py, r, rnd.nextInt())
+    }
+    return list
 }

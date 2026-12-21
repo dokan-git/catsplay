@@ -19,7 +19,8 @@ class ResultActivity : Activity() {
         val catches = intent.getIntExtra(EXTRA_CATCHES, 0)
         val touches = intent.getIntExtra(EXTRA_TOUCHES, 0)
         val favorite = PreyKind.entries.getOrNull(intent.getIntExtra(EXTRA_FAVORITE, -1))
-        setContentView(buildUi(seconds, catches, touches, favorite))
+        val rec = intent.getStringExtra(EXTRA_REC) ?: ""
+        setContentView(buildUi(seconds, catches, touches, favorite, rec))
         SystemUi.hide(window)
     }
 
@@ -28,7 +29,7 @@ class ResultActivity : Activity() {
         if (hasFocus) SystemUi.hide(window)
     }
 
-    private fun buildUi(seconds: Float, catches: Int, touches: Int, favorite: PreyKind?): ScrollView {
+    private fun buildUi(seconds: Float, catches: Int, touches: Int, favorite: PreyKind?, rec: String): ScrollView {
         val pad = Ui.dp(this, 24f)
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -56,11 +57,19 @@ class ResultActivity : Activity() {
                     PreyKind.MOUSE -> R.string.prey_mouse
                     PreyKind.INSECT -> R.string.prey_insect
                     PreyKind.FISH -> R.string.prey_fish
+                    PreyKind.BIRD -> R.string.prey_bird
                 },
             )
             column.addView(
                 Ui.text(this, getString(R.string.result_favorite, name), 18f, Ui.TEXT_DIM).apply { gravity = Gravity.CENTER },
                 top(2f),
+            )
+        }
+        if (rec.isNotEmpty()) {
+            val msg = if (rec == "!") getString(R.string.result_rec_failed) else getString(R.string.result_rec_saved, rec)
+            column.addView(
+                Ui.text(this, msg, 16f, Ui.TEXT_DIM).apply { gravity = Gravity.CENTER },
+                top(10f),
             )
         }
         column.addView(
@@ -103,5 +112,6 @@ class ResultActivity : Activity() {
         const val EXTRA_CATCHES = "catches"
         const val EXTRA_TOUCHES = "touches"
         const val EXTRA_FAVORITE = "favorite"
+        const val EXTRA_REC = "rec"
     }
 }

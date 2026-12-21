@@ -7,6 +7,8 @@ import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.View
 import hu.catplay.game.GameSession
+import hu.catplay.game.PlayStyle
+import hu.catplay.game.Prey
 import hu.catplay.game.TouchResult
 
 /**
@@ -18,11 +20,14 @@ class GameView(
     context: Context,
     private val session: GameSession,
     private val sound: SoundPlayer?,
+    private val haptics: Haptics?,
     private val onEnd: () -> Unit,
 ) : View(context) {
 
     private val renderer = GameRenderer()
     private var lastDashCount = 0
+    private var buzzing = false
+    private val grabbed = HashMap<Int, Prey>()
     private var running = false
     private var lastFrameNanos = 0L
     private var exitPointerId = NO_POINTER
@@ -39,9 +44,16 @@ class GameView(
                 session.update(dt.coerceIn(0f, MAX_FRAME_SEC))
             }
             lastFrameNanos = frameTimeNanos
-            if (session.prey.dashCount != lastDashCount) {
-                lastDashCount = session.prey.dashCount
+            val dashes = session.preys.sumOf { it.dashCount }
+            if (dashes != lastDashCount) {
+                lastDashCount = dashes
                 sound?.playRustle()
+            }
+            // Megfogott préda: a készülék addig rezeg, amíg az ujj lent van.
+            val held = session.held
+            if (held != buzzing) {
+                buzzing = held
+                if (held) haptics?.startBuzz() else haptics?.stop()
             }
             invalidate()
             if (session.finished) {
@@ -70,6 +82,7 @@ class GameView(
         running = false
         Choreographer.getInstance().removeFrameCallback(frameCallback)
         cancelExit()
+        releaseAll()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -79,7 +92,7 @@ class GameView(
     }
 
     override fun onDraw(canvas: Canvas) {
-        renderer.draw(canvas, session.prey)
+        renderer.draw(canvas, session.preys, session.covers)
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -91,8 +104,13 @@ class GameView(
                 val x = event.getX(i)
                 val y = event.getY(i)
                 renderer.addRipple(x, y)
-                val kind = session.prey.kind
-                if (session.touchDown(x, y) == TouchResult.HIT) sound?.playCatch(kind)
+                if (session.touchDown(x, y) == TouchResult.HIT) {
+                    val hit = session.lastHit
+                    if (hit != null) {
+                        sound?.playCatch(hit.kind)
+                        if (session.style == PlayStyle.HIDE) grabbed[event.getPointerId(i)] = hit
+                    }
+                }
                 if (exitPointerId == NO_POINTER && inExitCorner(x, y)) {
                     exitPointerId = event.getPointerId(i)
                     postDelayed(exitRunnable, session.config.exitHoldMillis)
@@ -105,9 +123,16 @@ class GameView(
                 }
             }
             MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP -> {
-                if (event.getPointerId(event.actionIndex) == exitPointerId) cancelExit()
+                val id = event.getPointerId(event.actionIndex)
+                if (id == exitPointerId) cancelExit()
+                // Az ujj felemelése elengedi a megfogott prédát, amely menekülni próbál.
+                grabbed.remove(id)?.let { session.release(it) }
+                if (event.actionMasked == MotionEvent.ACTION_UP) releaseAll()
             }
-            MotionEvent.ACTION_CANCEL -> cancelExit()
+            MotionEvent.ACTION_CANCEL -> {
+                cancelExit()
+                releaseAll()
+            }
         }
         return true
     }
@@ -115,6 +140,11 @@ class GameView(
     private fun inExitCorner(x: Float, y: Float): Boolean {
         val size = session.config.exitCornerSize * minOf(width, height)
         return x in 0f..size && y in 0f..size
+    }
+
+    private fun releaseAll() {
+        grabbed.clear()
+        session.release()
     }
 
     private fun cancelExit() {

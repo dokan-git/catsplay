@@ -1,6 +1,7 @@
 package hu.catplay
 
 import android.content.Context
+import hu.catplay.game.PlayStyle
 import hu.catplay.game.PreyKind
 import hu.catplay.game.PreyMode
 import hu.catplay.game.Speed
@@ -20,6 +21,13 @@ class Settings(context: Context) {
         get() = PreyMode.entries.getOrElse(prefs.getInt(KEY_MODE, PreyMode.MIX.ordinal)) { PreyMode.MIX }
         set(value) {
             prefs.edit().putInt(KEY_MODE, value.ordinal).apply()
+        }
+
+    /** Játékstílus: vadászat vagy bújócska. */
+    var style: PlayStyle
+        get() = PlayStyle.entries.getOrElse(prefs.getInt(KEY_STYLE, PlayStyle.HUNT.ordinal)) { PlayStyle.HUNT }
+        set(value) {
+            prefs.edit().putInt(KEY_STYLE, value.ordinal).apply()
         }
 
     /** Korábbi játékokból tárolt érdeklődés (érintés/perc) fajtánként; a vegyes mód súlyozza vele a váltást. */
@@ -47,6 +55,7 @@ class Settings(context: Context) {
         const val KEY_SPEED = "speed"
         const val KEY_SOUND = "sound"
         const val KEY_MODE = "mode"
+        const val KEY_STYLE = "style"
         fun rateKey(kind: PreyKind) = "rate_" + kind.name
     }
 }

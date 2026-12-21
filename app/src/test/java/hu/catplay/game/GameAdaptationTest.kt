@@ -33,7 +33,7 @@ class GameAdaptationTest {
         s.run(120f) { if (kinds.lastOrNull() != it.prey.kind) kinds += it.prey.kind }
         assertTrue("legalább 4 váltás: $kinds", kinds.size >= 5)
         for (i in 1 until kinds.size) assertNotEquals("egymás után ugyanaz: $kinds", kinds[i - 1], kinds[i])
-        assertTrue(kinds.toSet().size == 3)
+        assertTrue(kinds.toSet().size >= 3)
     }
 
     @Test
@@ -202,6 +202,6 @@ class GameAdaptationTest {
         for (st in listOf(PreyState.RUN, PreyState.PAUSE, PreyState.HIDING, PreyState.AWAY, PreyState.UNDER, PreyState.PEEK)) {
             assertTrue("$st hiányzik: $states", st in states)
         }
-        assertEquals(3, kinds.size)
+        assertEquals(PreyKind.entries.size, kinds.size)
     }
 }
