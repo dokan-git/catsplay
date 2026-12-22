@@ -7,7 +7,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import hu.catplay.game.CatModel
 import hu.catplay.game.MoveClass
@@ -57,12 +56,7 @@ class StatsActivity : Activity() {
         )
         content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         column.addView(content)
-        setContentView(
-            ScrollView(this).apply {
-                setBackgroundColor(Ui.BG)
-                addView(column)
-            },
-        )
+        setContentView(FitBox(this, column))
         render()
         SystemUi.hide(window)
     }
@@ -120,7 +114,7 @@ class StatsActivity : Activity() {
         if (hist.isNotEmpty()) {
             content.addView(heading("Utolsó menetek"), top(12f))
             val fmt = SimpleDateFormat("MM.dd. HH:mm", Locale.ROOT)
-            for (r in hist.takeLast(8).reversed()) {
+            for (r in hist.takeLast(4).reversed()) {
                 val mode = when (r.style) {
                     PlayStyle.HUNT -> "Vadászat"
                     PlayStyle.HIDE -> "Bújócska"

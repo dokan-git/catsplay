@@ -117,7 +117,7 @@ class CatModel {
     // ------------------------------------------------------------------ mérések beépítése
 
     /** Egy szakasz méréseinek beépítése; előtte a régebbi mérések halványulnak. */
-    fun merge(obs: Observations, hourOfDay: Int = -1) {
+    fun merge(obs: Observations, hourOfDay: Int = -1, adapt: Boolean = true) {
         if (obs.isEmpty()) return
         fade(DECAY)
         for (k in 0 until KINDS) {
@@ -133,7 +133,7 @@ class CatModel {
         totalTouches += obs.totalTouches
         totalCatches += obs.totalCatches
         if (hourOfDay in 0..23) hourSeconds[hourOfDay] += obs.totalSeconds
-        adaptSpeed(obs)
+        if (adapt) adaptSpeed(obs)
     }
 
     /**

@@ -16,7 +16,6 @@ import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import hu.catplay.game.PlayStyle
 import hu.catplay.game.PreyMode
@@ -70,49 +69,38 @@ class MainActivity : Activity() {
         if (hasFocus) SystemUi.hide(window)
     }
 
-    private fun buildUi(): ScrollView {
-        val pad = Ui.dp(this, 14f)
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(pad, Ui.dp(this@MainActivity, 8f), pad, Ui.dp(this@MainActivity, 8f))
-        }
-
-        // Bal oszlop: cím, rejtekhely-gomb, felirat.
-        val left = LinearLayout(this).apply {
+    private fun buildUi(): View {
+        val pad = Ui.dp(this, 16f)
+        val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(pad, 0, pad, 0)
         }
-        left.addView(Ui.text(this, getString(R.string.app_name), 30f).apply { gravity = Gravity.CENTER })
+        column.addView(Ui.text(this, getString(R.string.app_name), 28f).apply { gravity = Gravity.CENTER })
+
+        // Macskajáték: a rejtekhely-gomb.
+        column.addView(sectionTitle(R.string.game_title), block(4f))
         hideout = HideoutButton(this)
         hideout.setOnClickListener { onHideoutTapped() }
-        left.addView(hideout, LinearLayout.LayoutParams(Ui.dp(this, 210f), Ui.dp(this, 128f)).apply {
-            topMargin = Ui.dp(this@MainActivity, 4f)
-        })
+        column.addView(hideout, LinearLayout.LayoutParams(Ui.dp(this, 220f), Ui.dp(this, 134f)))
         hint = Ui.text(this, getString(R.string.start_hint), 12f, Ui.TEXT_DIM).apply { gravity = Gravity.CENTER }
-        left.addView(hint, LinearLayout.LayoutParams(Ui.dp(this, 210f), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = Ui.dp(this@MainActivity, 4f)
-        })
-        root.addView(left, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.36f))
+        column.addView(hint, block(2f))
 
-        // Jobb oszlop: beállítások egy-egy sorban (felirat + gombok), így nem kell görgetni.
-        val right = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        right.addView(
-            settingRow(
+        column.addView(
+            labeled(
                 R.string.style_label,
                 chips(
                     listOf(
                         PlayStyle.HUNT to R.string.style_hunt,
                         PlayStyle.HIDE to R.string.style_hide,
-                        PlayStyle.TV to R.string.style_tv,
                         PlayStyle.TEST to R.string.style_test,
                     ),
                     styleButtons,
                 ) { settings.style = it },
             ),
         )
-        right.addView(
-            settingRow(
+        column.addView(
+            labeled(
                 R.string.prey_label,
                 chips(
                     listOf(
@@ -126,8 +114,8 @@ class MainActivity : Activity() {
                 ) { settings.mode = it },
             ),
         )
-        right.addView(
-            settingRow(
+        column.addView(
+            labeled(
                 R.string.speed_label,
                 chips(
                     listOf(
@@ -139,18 +127,25 @@ class MainActivity : Activity() {
                 ) { settings.speed = it },
             ),
         )
-
         soundButton = Ui.chipButton(this, "", 13f)
         soundButton.setOnClickListener {
             settings.sound = !settings.sound
             refresh()
         }
-        val statsButton = Ui.chipButton(this, getString(R.string.stats_button), 13f)
-        statsButton.setOnClickListener { startActivity(Intent(this, StatsActivity::class.java)) }
-        val lastRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        lastRow.addView(soundButton, weighted())
-        lastRow.addView(statsButton, weighted())
-        right.addView(settingRow(0, lastRow))
+        column.addView(soundButton, LinearLayout.LayoutParams(Ui.dp(this, 160f), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = Ui.dp(this@MainActivity, 8f)
+        })
+
+        // Cica-TV: a játéktól független, fekvő képernyős műsor.
+        column.addView(sectionTitle(R.string.style_tv), block(14f))
+        val tv = Ui.button(this, getString(R.string.tv_start), 15f, Ui.PRIMARY)
+        tv.setOnClickListener {
+            if (!launching) {
+                launching = true
+                startActivity(Intent(this, TvActivity::class.java))
+            }
+        }
+        column.addView(tv, block(4f))
 
         profileRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -160,15 +155,32 @@ class MainActivity : Activity() {
             isHorizontalScrollBarEnabled = false
             addView(profileRow)
         }
-        right.addView(settingRow(R.string.profile_label, profileScroll))
+        column.addView(labeled(R.string.profile_label, profileScroll))
 
-        root.addView(right, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.64f))
+        val statsButton = Ui.chipButton(this, getString(R.string.stats_button), 13f)
+        statsButton.setOnClickListener { startActivity(Intent(this, StatsActivity::class.java)) }
+        column.addView(statsButton, LinearLayout.LayoutParams(Ui.dp(this, 160f), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = Ui.dp(this@MainActivity, 8f)
+        })
 
-        return ScrollView(this).apply {
-            setBackgroundColor(Ui.BG)
-            isFillViewport = true
-            addView(root, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        return FitBox(this, column)
+    }
+
+    private fun sectionTitle(res: Int) =
+        Ui.text(this, getString(res), 16f, Ui.BUTTON_SELECTED).apply { gravity = Gravity.CENTER }
+
+    private fun block(topDp: Float) =
+        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = Ui.dp(this@MainActivity, topDp)
         }
+
+    /** Felirat a vezérlősor fölött. */
+    private fun labeled(label: Int, content: View): LinearLayout {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        box.addView(Ui.text(this, getString(label), 12f, Ui.TEXT_DIM))
+        box.addView(content, block(2f))
+        box.layoutParams = block(8f)
+        return box
     }
 
     private fun weighted() =
@@ -176,21 +188,6 @@ class MainActivity : Activity() {
             marginStart = Ui.dp(this@MainActivity, 3f)
             marginEnd = Ui.dp(this@MainActivity, 3f)
         }
-
-    /** Egy beállítássor: kis felirat balra, a vezérlők jobbra. A [label] 0 = nincs felirat. */
-    private fun settingRow(label: Int, content: View): LinearLayout {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val l = Ui.text(this, if (label == 0) "" else getString(label), 12f, Ui.TEXT_DIM)
-        row.addView(l, LinearLayout.LayoutParams(Ui.dp(this, 66f), ViewGroup.LayoutParams.WRAP_CONTENT))
-        row.addView(content, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        row.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = Ui.dp(this@MainActivity, 5f)
-        }
-        return row
-    }
 
     private fun <T> chips(
         items: List<Pair<T, Int>>,
@@ -354,7 +351,7 @@ class MainActivity : Activity() {
 
     private fun launch(record: Boolean) {
         launching = true
-        startActivity(Intent(this, GameActivity::class.java).putExtra(GameActivity.EXTRA_RECORD, record))
+        startActivity(Intent(this, GameActivity::class.java).putExtra(PlayActivity.EXTRA_RECORD, record))
     }
 
     private fun refresh() {

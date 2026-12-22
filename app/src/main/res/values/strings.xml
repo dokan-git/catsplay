@@ -36,6 +36,9 @@
     <string name="style_tv">Cica-TV</string>
     <string name="style_test">Teszt</string>
     <string name="test_title">Teszteredmény fajtánként</string>
+    <string name="game_title">Macskajáték</string>
+    <string name="tv_start">Cica-TV indítása\nfekvő képernyő · madáretető, erdő, tó</string>
+    <string name="tv_next">Következő jelenet ▸</string>
     <string name="profile_label">Cica</string>
     <string name="profile_new">Új cicaprofil</string>
     <string name="profile_name_hint">A cica neve (nem kötelező)</string>

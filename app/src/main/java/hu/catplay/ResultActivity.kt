@@ -6,7 +6,7 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.LinearLayout
-import android.widget.ScrollView
+import android.view.View
 import hu.catplay.game.PlayStyle
 import hu.catplay.game.PreyKind
 import hu.catplay.game.formatPlayTime
@@ -15,6 +15,7 @@ import hu.catplay.game.formatPlayTime
 class ResultActivity : Activity() {
 
     private var isTest = false
+    private var isTv = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -26,6 +27,7 @@ class ResultActivity : Activity() {
         val profile = intent.getStringExtra(EXTRA_PROFILE) ?: ""
         val styleNow = PlayStyle.entries.getOrNull(intent.getIntExtra(EXTRA_STYLE, 0))
         val tv = styleNow == PlayStyle.TV
+        isTv = tv
         isTest = styleNow == PlayStyle.TEST
         setContentView(buildUi(seconds, catches, touches, favorite, rec, profile, tv))
         SystemUi.hide(window)
@@ -44,8 +46,8 @@ class ResultActivity : Activity() {
         rec: String,
         profile: String,
         tv: Boolean,
-    ): ScrollView {
-        val pad = Ui.dp(this, 24f)
+    ): View {
+        val pad = Ui.dp(this, 16f)
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -112,35 +114,31 @@ class ResultActivity : Activity() {
                 gravity = Gravity.CENTER
                 maxWidth = Ui.dp(this@ResultActivity, 560f)
             },
-            top(22f),
+            top(12f),
         )
 
         val again = Ui.button(this, getString(R.string.result_again), 22f, Ui.PRIMARY)
         again.setOnClickListener {
-            startActivity(Intent(this, GameActivity::class.java))
+            startActivity(Intent(this, if (isTv) TvActivity::class.java else GameActivity::class.java))
             finish()
         }
         column.addView(again, LinearLayout.LayoutParams(Ui.dp(this, 280f), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = Ui.dp(this@ResultActivity, 26f)
+            topMargin = Ui.dp(this@ResultActivity, 14f)
         })
 
         val stats = Ui.button(this, getString(R.string.result_stats), 16f, Ui.BUTTON)
         stats.setOnClickListener { startActivity(Intent(this, StatsActivity::class.java)) }
         column.addView(stats, LinearLayout.LayoutParams(Ui.dp(this, 280f), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = Ui.dp(this@ResultActivity, 12f)
+            topMargin = Ui.dp(this@ResultActivity, 8f)
         })
 
         val menu = Ui.button(this, getString(R.string.result_menu), 18f, Ui.BUTTON)
         menu.setOnClickListener { finish() }
         column.addView(menu, LinearLayout.LayoutParams(Ui.dp(this, 280f), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = Ui.dp(this@ResultActivity, 12f)
+            topMargin = Ui.dp(this@ResultActivity, 8f)
         })
 
-        return ScrollView(this).apply {
-            setBackgroundColor(Ui.BG)
-            isFillViewport = true
-            addView(column, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        }
+        return FitBox(this, column)
     }
 
     /** Teszt mód: fajtánként a látott idő, érintés, elkapás és átlagos reakcióidő; a legjobb érintési arányú kiemelve. */

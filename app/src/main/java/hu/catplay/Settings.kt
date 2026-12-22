@@ -23,9 +23,10 @@ class Settings(context: Context) {
             prefs.edit().putInt(KEY_MODE, value.ordinal).apply()
         }
 
-    /** Játékstílus: vadászat vagy bújócska. */
+    /** Játékstílus: vadászat, bújócska vagy teszt (a Cica-TV külön képernyő, nem játékstílus). */
     var style: PlayStyle
         get() = PlayStyle.entries.getOrElse(prefs.getInt(KEY_STYLE, PlayStyle.HUNT.ordinal)) { PlayStyle.HUNT }
+            .let { if (it == PlayStyle.TV) PlayStyle.HUNT else it }
         set(value) {
             prefs.edit().putInt(KEY_STYLE, value.ordinal).apply()
         }
@@ -49,6 +50,13 @@ class Settings(context: Context) {
         get() = prefs.getBoolean(KEY_SOUND, false)
         set(value) {
             prefs.edit().putBoolean(KEY_SOUND, value).apply()
+        }
+
+    /** A Cica-TV hangja alapértelmezetten bekapcsolt. */
+    var tvSound: Boolean
+        get() = prefs.getBoolean("tvSound", true)
+        set(value) {
+            prefs.edit().putBoolean("tvSound", value).apply()
         }
 
     private companion object {

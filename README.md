@@ -125,3 +125,10 @@ Mind egy helyen: [`GameConfig.kt`](app/src/main/java/hu/catplay/game/GameConfig.
 
 - Madárcsicsergés és egércincogás a hangok között (hang bekapcsolva: elkapáskor és időnként a látható prédánál).
 - **Teszt mód**: fajtánként 40 mp (egér, rovar, hal, madár, két kör), egyszerre egy préda, hangolás nélkül; a végén fajtánkénti érintés, elkapás és reakcióidő.
+
+## 0.5.0
+
+- **Cica-TV külön képernyő** (fekvő): madáretető, erdei avar, kerti tó; kódból rajzolt állatok, CC0 hangfelvételek (lásd `app/src/main/assets/tv/snd/LICENCES.md`). Az egércincogás szintetizált.
+- A macskajáték és a gazdi képernyői **álló tájolásúak**, görgetés nélkül.
+- Az emberi menü **4 gyors koppintásra** (ugyanarra a helyre) jön elő: játékban alulról, TV-ben oldalról.
+- Nem ellenőrzött valódi eszközön: hanglejátszás és sebesség a TV-ben, videófelvétel.
