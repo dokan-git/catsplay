@@ -320,3 +320,28 @@ class SessionModelTest {
         for (p in s.preys) p.cfg.validate()
     }
 }
+
+class TestModeTest {
+    @org.junit.Test
+    fun testModeConfigValid() {
+        GameConfig().testMode().validate()
+    }
+
+    @org.junit.Test
+    fun testStyleCyclesKindsInOrder() {
+        val s = GameSession(GameConfig().testMode(), kotlin.random.Random(3), PreyMode.MIX, emptyMap(), count = 1, style = PlayStyle.TEST)
+        s.resize(1000f, 600f)
+        val seen = ArrayList<PreyKind>()
+        var last: PreyKind? = null
+        repeat(32000) {
+            s.update(0.01f)
+            val k = s.prey.kind
+            if (s.prey.present && k != last) {
+                seen += k
+                last = k
+            }
+        }
+        org.junit.Assert.assertTrue("seen=$seen", seen.size >= 4)
+        org.junit.Assert.assertEquals(listOf(PreyKind.MOUSE, PreyKind.INSECT, PreyKind.FISH, PreyKind.BIRD), seen.take(4))
+    }
+}

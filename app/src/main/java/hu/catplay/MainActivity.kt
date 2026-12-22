@@ -105,6 +105,7 @@ class MainActivity : Activity() {
                         PlayStyle.HUNT to R.string.style_hunt,
                         PlayStyle.HIDE to R.string.style_hide,
                         PlayStyle.TV to R.string.style_tv,
+                        PlayStyle.TEST to R.string.style_test,
                     ),
                     styleButtons,
                 ) { settings.style = it },

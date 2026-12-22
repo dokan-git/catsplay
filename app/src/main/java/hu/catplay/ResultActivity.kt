@@ -14,6 +14,8 @@ import hu.catplay.game.formatPlayTime
 /** A játék végén: játékidő, elkapások száma és javaslat a lezárásra. */
 class ResultActivity : Activity() {
 
+    private var isTest = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val seconds = intent.getFloatExtra(EXTRA_SECONDS, 0f)
@@ -22,7 +24,9 @@ class ResultActivity : Activity() {
         val favorite = PreyKind.entries.getOrNull(intent.getIntExtra(EXTRA_FAVORITE, -1))
         val rec = intent.getStringExtra(EXTRA_REC) ?: ""
         val profile = intent.getStringExtra(EXTRA_PROFILE) ?: ""
-        val tv = PlayStyle.entries.getOrNull(intent.getIntExtra(EXTRA_STYLE, 0)) == PlayStyle.TV
+        val styleNow = PlayStyle.entries.getOrNull(intent.getIntExtra(EXTRA_STYLE, 0))
+        val tv = styleNow == PlayStyle.TV
+        isTest = styleNow == PlayStyle.TEST
         setContentView(buildUi(seconds, catches, touches, favorite, rec, profile, tv))
         SystemUi.hide(window)
     }
@@ -101,6 +105,7 @@ class ResultActivity : Activity() {
                 top(10f),
             )
         }
+        if (isTest) addTestTable(column)
         if (LastSession.segments.isNotEmpty() && !LastSession.rated) addRating(column)
         column.addView(
             Ui.text(this, getString(R.string.result_suggestion), 16f, Ui.TEXT_DIM).apply {
@@ -135,6 +140,46 @@ class ResultActivity : Activity() {
             setBackgroundColor(Ui.BG)
             isFillViewport = true
             addView(column, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+    }
+
+    /** Teszt mód: fajtánként a látott idő, érintés, elkapás és átlagos reakcióidő; a legjobb érintési arányú kiemelve. */
+    private fun addTestTable(column: LinearLayout) {
+        val secs = DoubleArray(PreyKind.entries.size)
+        val touches = IntArray(secs.size)
+        val catches = IntArray(secs.size)
+        val rSum = DoubleArray(secs.size)
+        val rCnt = IntArray(secs.size)
+        for (seg in LastSession.segments) {
+            val o = seg.obs
+            for (k in secs.indices) {
+                secs[k] += o.exposure[k].sum()
+                touches[k] += o.touches[k].sum()
+                catches[k] += o.catches[k]
+                rSum[k] += o.reactionSum[k]
+                rCnt[k] += o.reactionCount[k]
+            }
+        }
+        column.addView(Ui.text(this, getString(R.string.test_title), 18f).apply { gravity = Gravity.CENTER }, top(16f))
+        val rate = DoubleArray(secs.size) { if (secs[it] >= 10.0) touches[it] / (secs[it] / 60.0) else -1.0 }
+        val best = rate.indices.maxByOrNull { rate[it] }?.takeIf { rate[it] > 0.0 }
+        for (kind in PreyKind.entries) {
+            val k = kind.ordinal
+            val name = getString(
+                when (kind) {
+                    PreyKind.MOUSE -> R.string.prey_mouse
+                    PreyKind.INSECT -> R.string.prey_insect
+                    PreyKind.FISH -> R.string.prey_fish
+                    PreyKind.BIRD -> R.string.prey_bird
+                },
+            )
+            val react = if (rCnt[k] > 0) String.format(java.util.Locale.ROOT, "%.1f mp", rSum[k] / rCnt[k]) else "–"
+            val line = "$name: ${secs[k].toInt()} mp · ${touches[k]} érintés · ${catches[k]} elkapás · reakció $react" +
+                if (k == best) "  ★" else ""
+            column.addView(
+                Ui.text(this, line, 15f, if (k == best) Ui.BUTTON_SELECTED else Ui.TEXT_DIM).apply { gravity = Gravity.CENTER },
+                top(3f),
+            )
         }
     }
 

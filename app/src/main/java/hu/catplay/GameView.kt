@@ -29,6 +29,8 @@ class GameView(
     private var edgePointerId = NO_POINTER
     private var edgeStartX = 0f
 
+    private var dtLast = 0f
+    private var ambientLeft = 3f
     private val renderer = GameRenderer()
     private var lastDashCount = 0
     private var buzzing = false
@@ -46,6 +48,7 @@ class GameView(
             if (!running) return
             if (lastFrameNanos != 0L) {
                 val dt = ((frameTimeNanos - lastFrameNanos) / 1_000_000_000.0).toFloat()
+                dtLast = dt.coerceIn(0f, MAX_FRAME_SEC)
                 session.update(dt.coerceIn(0f, MAX_FRAME_SEC))
             }
             lastFrameNanos = frameTimeNanos
@@ -53,6 +56,12 @@ class GameView(
             if (dashes != lastDashCount) {
                 lastDashCount = dashes
                 sound?.playRustle()
+            }
+            // Időnként madárcsicsergés / egércincogás a látható préda fajtájától függően.
+            ambientLeft -= dtLast
+            if (ambientLeft <= 0f) {
+                ambientLeft = 5f + (Math.random() * 6.0).toFloat()
+                session.preys.filter { it.present }.randomOrNull()?.let { sound?.playAmbient(it.kind) }
             }
             // Megfogott préda: a készülék addig rezeg, amíg az ujj lent van.
             val held = session.held

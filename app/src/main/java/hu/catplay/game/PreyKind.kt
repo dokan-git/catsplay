@@ -9,7 +9,7 @@ enum class PreyKind { MOUSE, INSECT, FISH, BIRD }
  * Játékstílus: vadászat (a préda menekül/bujkál), bújócska (szakaszosan a rejtekhely felé settenkedik; megfogva remeg),
  * vagy cica-TV (a préda nem kapható el: a macska nézi, vagy próbálkozik; a préda gyakrabban bújik és kukucskál).
  */
-enum class PlayStyle { HUNT, HIDE, TV }
+enum class PlayStyle { HUNT, HIDE, TV, TEST }
 
 /** A cica-TV mód beállításai: hosszabb adás, gyakoribb szereplőváltás, bújás és kikukucskálás, finálé nélkül. */
 fun GameConfig.tvMode(): GameConfig = copy(
@@ -126,3 +126,15 @@ fun GameConfig.forKind(kind: PreyKind): GameConfig = when (kind) {
         hopPeriod = 0.42f,
     )
 }
+
+/**
+ * Teszt mód: a program felváltva, fajtánként egyet mutat (egér, rovar, hal, madár, majd újra), és közben méri a
+ * cica reakcióját. Fajtánként 40 mp, két kör.
+ */
+fun GameConfig.testMode(): GameConfig = copy(
+    gameDurationSec = 320f,
+    finaleGraceSec = 0f,
+    rotateMin = 40f,
+    rotateMax = 40f,
+    boredomSec = 1_000_000f,
+)

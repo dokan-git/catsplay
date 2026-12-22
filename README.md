@@ -120,3 +120,8 @@ Mind egy helyen: [`GameConfig.kt`](app/src/main/java/hu/catplay/game/GameConfig.
 - **Statisztika**: játékidő, elkapás, reakcióidő, kedvenc préda/mozgás, napszak, utolsó menetek.
 - **Cica-TV mód**: a préda nem fogható el, a figyelem a lényeg; a gazdi 3 fokozatban értékeli, hogy lekötötte-e a cicát.
 - Nem ellenőrzött valódi eszközön: videófelvétel, kezelőfelület érzete, az adaptáció hatása.
+
+## 0.4.1
+
+- Madárcsicsergés és egércincogás a hangok között (hang bekapcsolva: elkapáskor és időnként a látható prédánál).
+- **Teszt mód**: fajtánként 40 mp (egér, rovar, hal, madár, két kör), egyszerre egy préda, hangolás nélkül; a végén fajtánkénti érintés, elkapás és reakcióidő.

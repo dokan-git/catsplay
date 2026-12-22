@@ -22,6 +22,8 @@ import hu.catplay.game.GameSession
 import hu.catplay.game.Observations
 import hu.catplay.game.PlayStyle
 import hu.catplay.game.SessionRecord
+import hu.catplay.game.PreyMode
+import hu.catplay.game.testMode
 import hu.catplay.game.tvMode
 import java.util.Calendar
 import kotlin.random.Random
@@ -69,12 +71,14 @@ class GameActivity : Activity() {
         segmentProfile = store.activeId
         var config = GameConfig.forSpeed(settings.speed)
         if (settings.style == PlayStyle.TV) config = config.tvMode()
+        val test = settings.style == PlayStyle.TEST
+        if (test) config = config.testMode()
         session = GameSession(
             config,
             Random.Default,
-            settings.mode,
+            if (test) PreyMode.MIX else settings.mode,
             settings.rates(),
-            count = FIGURES,
+            count = if (test) 1 else FIGURES,
             style = settings.style,
             model = store.model(segmentProfile),
         )

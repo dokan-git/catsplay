@@ -125,6 +125,7 @@ class StatsActivity : Activity() {
                     PlayStyle.HUNT -> "Vadászat"
                     PlayStyle.HIDE -> "Bújócska"
                     PlayStyle.TV -> "Cica-TV"
+                    PlayStyle.TEST -> "Teszt"
                 }
                 val rating = when (r.rating) {
                     1 -> " · alig kötötte le"

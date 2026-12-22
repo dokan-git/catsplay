@@ -34,6 +34,8 @@
     <string name="result_again">Új játék</string>
     <string name="result_menu">Kezdőképernyő</string>
     <string name="style_tv">Cica-TV</string>
+    <string name="style_test">Teszt</string>
+    <string name="test_title">Teszteredmény fajtánként</string>
     <string name="profile_label">Cica</string>
     <string name="profile_new">Új cicaprofil</string>
     <string name="profile_name_hint">A cica neve (nem kötelező)</string>

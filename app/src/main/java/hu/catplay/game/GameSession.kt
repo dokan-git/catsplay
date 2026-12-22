@@ -96,7 +96,8 @@ class GameSession(
     init {
         rotationLeft = nextRotation()
         for (p in preys) {
-            p.tuner = { k, c -> this.model?.tune(c, k) ?: c }
+            // Teszt módban a mérés tiszta marad: nincs hangolás.
+            if (style != PlayStyle.TEST) p.tuner = { k, c -> this.model?.tune(c, k) ?: c }
             p.retune()
         }
         if (preys.size > 1) {
@@ -312,7 +313,14 @@ class GameSession(
     private fun nextRotation() = config.rotateMin + random.nextFloat() * (config.rotateMax - config.rotateMin)
 
     /** Súlyozott választás: a nagyobb érdeklődést kiváltó fajta gyakrabban jön, de a váltás mindig újdonság. */
+    private var testIdx = 0
+
     private fun pickNext(exclude: Collection<PreyKind>): PreyKind {
+        if (style == PlayStyle.TEST) {
+            // Teszt: fix sorrend, minden fajta egyforma ideig.
+            val kinds = PreyKind.entries
+            return kinds[testIdx++ % kinds.size]
+        }
         val candidates = mode.kinds.filter { it !in exclude }.ifEmpty { mode.kinds }
         val m = model
         if (m != null) {
