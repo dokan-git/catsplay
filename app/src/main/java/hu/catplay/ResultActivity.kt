@@ -7,6 +7,7 @@ import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import hu.catplay.game.PlayStyle
 import hu.catplay.game.PreyKind
 import hu.catplay.game.formatPlayTime
 
@@ -20,7 +21,9 @@ class ResultActivity : Activity() {
         val touches = intent.getIntExtra(EXTRA_TOUCHES, 0)
         val favorite = PreyKind.entries.getOrNull(intent.getIntExtra(EXTRA_FAVORITE, -1))
         val rec = intent.getStringExtra(EXTRA_REC) ?: ""
-        setContentView(buildUi(seconds, catches, touches, favorite, rec))
+        val profile = intent.getStringExtra(EXTRA_PROFILE) ?: ""
+        val tv = PlayStyle.entries.getOrNull(intent.getIntExtra(EXTRA_STYLE, 0)) == PlayStyle.TV
+        setContentView(buildUi(seconds, catches, touches, favorite, rec, profile, tv))
         SystemUi.hide(window)
     }
 
@@ -29,7 +32,15 @@ class ResultActivity : Activity() {
         if (hasFocus) SystemUi.hide(window)
     }
 
-    private fun buildUi(seconds: Float, catches: Int, touches: Int, favorite: PreyKind?, rec: String): ScrollView {
+    private fun buildUi(
+        seconds: Float,
+        catches: Int,
+        touches: Int,
+        favorite: PreyKind?,
+        rec: String,
+        profile: String,
+        tv: Boolean,
+    ): ScrollView {
         val pad = Ui.dp(this, 24f)
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -43,14 +54,28 @@ class ResultActivity : Activity() {
             },
             top(20f),
         )
-        column.addView(
-            Ui.text(this, getString(R.string.result_catches, catches), 24f).apply { gravity = Gravity.CENTER },
-            top(6f),
-        )
-        column.addView(
-            Ui.text(this, getString(R.string.result_touches, touches), 18f, Ui.TEXT_DIM).apply { gravity = Gravity.CENTER },
-            top(4f),
-        )
+        if (profile.isNotEmpty()) {
+            column.addView(
+                Ui.text(this, getString(R.string.result_profile, profile), 16f, Ui.TEXT_DIM).apply { gravity = Gravity.CENTER },
+                top(2f),
+            )
+        }
+        if (tv) {
+            // Cica-TV: a préda nem fogható el, a támadás (érintés) a jel.
+            column.addView(
+                Ui.text(this, getString(R.string.result_attacks, touches), 24f).apply { gravity = Gravity.CENTER },
+                top(6f),
+            )
+        } else {
+            column.addView(
+                Ui.text(this, getString(R.string.result_catches, catches), 24f).apply { gravity = Gravity.CENTER },
+                top(6f),
+            )
+            column.addView(
+                Ui.text(this, getString(R.string.result_touches, touches), 18f, Ui.TEXT_DIM).apply { gravity = Gravity.CENTER },
+                top(4f),
+            )
+        }
         if (favorite != null && touches >= 5) {
             val name = getString(
                 when (favorite) {
@@ -66,12 +91,17 @@ class ResultActivity : Activity() {
             )
         }
         if (rec.isNotEmpty()) {
-            val msg = if (rec == "!") getString(R.string.result_rec_failed) else getString(R.string.result_rec_saved, rec)
+            val msg = when {
+                rec == "!" -> getString(R.string.result_rec_failed)
+                rec.startsWith("!") -> getString(R.string.result_rec_failed_why, rec.substring(1))
+                else -> getString(R.string.result_rec_saved, rec)
+            }
             column.addView(
                 Ui.text(this, msg, 16f, Ui.TEXT_DIM).apply { gravity = Gravity.CENTER },
                 top(10f),
             )
         }
+        if (LastSession.segments.isNotEmpty() && !LastSession.rated) addRating(column)
         column.addView(
             Ui.text(this, getString(R.string.result_suggestion), 16f, Ui.TEXT_DIM).apply {
                 gravity = Gravity.CENTER
@@ -89,6 +119,12 @@ class ResultActivity : Activity() {
             topMargin = Ui.dp(this@ResultActivity, 26f)
         })
 
+        val stats = Ui.button(this, getString(R.string.result_stats), 16f, Ui.BUTTON)
+        stats.setOnClickListener { startActivity(Intent(this, StatsActivity::class.java)) }
+        column.addView(stats, LinearLayout.LayoutParams(Ui.dp(this, 280f), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = Ui.dp(this@ResultActivity, 12f)
+        })
+
         val menu = Ui.button(this, getString(R.string.result_menu), 18f, Ui.BUTTON)
         menu.setOnClickListener { finish() }
         column.addView(menu, LinearLayout.LayoutParams(Ui.dp(this, 280f), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -99,6 +135,50 @@ class ResultActivity : Activity() {
             setBackgroundColor(Ui.BG)
             isFillViewport = true
             addView(column, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+    }
+
+    /** A gazdi értékelése: lekötötte-e a cicát (érintés nélkül is) – ebből tanul a profil. */
+    private fun addRating(column: LinearLayout) {
+        column.addView(
+            Ui.text(this, getString(R.string.rating_q), 16f).apply { gravity = Gravity.CENTER },
+            top(16f),
+        )
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val thanks = Ui.text(this, "", 14f, Ui.TEXT_DIM).apply { gravity = Gravity.CENTER }
+        val labels = listOf(R.string.rating_1, R.string.rating_2, R.string.rating_3)
+        for ((i, label) in labels.withIndex()) {
+            val b = Ui.chipButton(this, getString(label), 15f)
+            b.setOnClickListener {
+                if (LastSession.rated) return@setOnClickListener
+                LastSession.rated = true
+                applyRating(i + 1)
+                for (k in 0 until row.childCount) {
+                    val c = row.getChildAt(k)
+                    c.isEnabled = false
+                    c.alpha = if (k == i) 1f else 0.4f
+                }
+                b.background = Ui.rounded(this, Ui.BUTTON_SELECTED, 10f)
+                b.setTextColor(Ui.BG)
+                thanks.text = getString(R.string.rating_thanks)
+            }
+            row.addView(b, LinearLayout.LayoutParams(Ui.dp(this, 96f), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginStart = Ui.dp(this@ResultActivity, 4f)
+                marginEnd = Ui.dp(this@ResultActivity, 4f)
+            })
+        }
+        column.addView(row, top(6f))
+        column.addView(thanks, top(4f))
+    }
+
+    private fun applyRating(rating: Int) {
+        val store = ProfileStore(this)
+        val seen = HashSet<String>()
+        for (seg in LastSession.segments) {
+            val model = store.model(seg.profileId)
+            model.addRating(rating, seg.obs)
+            if (seen.add(seg.profileId)) model.setLastRating(rating)
+            store.saveModel(seg.profileId)
         }
     }
 
@@ -113,5 +193,7 @@ class ResultActivity : Activity() {
         const val EXTRA_TOUCHES = "touches"
         const val EXTRA_FAVORITE = "favorite"
         const val EXTRA_REC = "rec"
+        const val EXTRA_PROFILE = "profile"
+        const val EXTRA_STYLE = "style"
     }
 }

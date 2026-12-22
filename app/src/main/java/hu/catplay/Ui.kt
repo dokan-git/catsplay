@@ -36,6 +36,23 @@ object Ui {
         setPadding(h, v, h, v)
     }
 
+    /** Kompakt gomb a sűrű menüsorokhoz. */
+    fun chipButton(context: Context, label: String, sizeSp: Float): Button = Button(context).apply {
+        text = label
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
+        setTextColor(TEXT)
+        isAllCaps = false
+        stateListAnimator = null
+        background = rounded(context, BUTTON, 10f)
+        minHeight = 0
+        minimumHeight = 0
+        minWidth = 0
+        minimumWidth = 0
+        val h = dp(context, 8f)
+        val v = dp(context, 7f)
+        setPadding(h, v, h, v)
+    }
+
     fun text(context: Context, label: CharSequence, sizeSp: Float, color: Int = TEXT): TextView =
         TextView(context).apply {
             text = label

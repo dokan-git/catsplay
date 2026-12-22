@@ -24,6 +24,11 @@ class GameView(
     private val onEnd: () -> Unit,
 ) : View(context) {
 
+    /** A jobb szélről behúzó, szándékos oldalirányú húzás: megnyitja az oldalsó menüt. */
+    var onDrawerSwipe: (() -> Unit)? = null
+    private var edgePointerId = NO_POINTER
+    private var edgeStartX = 0f
+
     private val renderer = GameRenderer()
     private var lastDashCount = 0
     private var buzzing = false
@@ -97,6 +102,7 @@ class GameView(
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (handleEdge(event)) return true
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 // Csak az újonnan letett ujj számít (a mozgás és a tartás nem), így egy ujj nem fog többször találni.
@@ -135,6 +141,40 @@ class GameView(
             }
         }
         return true
+    }
+
+    /** A jobb szél sávjában kezdett húzás nem játékérintés; elég hosszú balra húzásra menüt nyit. */
+    private fun handleEdge(event: MotionEvent): Boolean {
+        val strip = Ui.dp(context, 28f)
+        val need = Ui.dp(context, 70f)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                val i = event.actionIndex
+                if (edgePointerId == NO_POINTER && event.getX(i) >= width - strip) {
+                    edgePointerId = event.getPointerId(i)
+                    edgeStartX = event.getX(i)
+                    return true
+                }
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (edgePointerId != NO_POINTER) {
+                    val i = event.findPointerIndex(edgePointerId)
+                    if (i >= 0 && edgeStartX - event.getX(i) >= need) {
+                        edgePointerId = NO_POINTER
+                        onDrawerSwipe?.invoke()
+                    }
+                    return true
+                }
+            }
+            MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP -> {
+                if (edgePointerId != NO_POINTER && event.getPointerId(event.actionIndex) == edgePointerId) {
+                    edgePointerId = NO_POINTER
+                    return true
+                }
+            }
+            MotionEvent.ACTION_CANCEL -> edgePointerId = NO_POINTER
+        }
+        return false
     }
 
     private fun inExitCorner(x: Float, y: Float): Boolean {

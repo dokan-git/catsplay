@@ -58,6 +58,22 @@ class Prey(
     /** A jelenlegi fajtához tartozó tényleges beállítások. */
     var cfg: GameConfig = base.forKind(initialKind).sized(sizeScale); private set
 
+    /**
+     * Ha meg van adva, a fajta beállításait ezzel finomítja (a tanult macskaprofil ízlése szerint).
+     * A hangolás a következő fajtaváltáskor, vagy a [retune] hívásakor lép érvénybe.
+     */
+    var tuner: ((PreyKind, GameConfig) -> GameConfig)? = null
+
+    /** Az aktuális fajta beállításainak újraszámolása (pl. profilváltás után). */
+    fun retune() {
+        cfg = tuned(base.forKind(kind).sized(sizeScale), kind)
+    }
+
+    private fun tuned(c: GameConfig, k: PreyKind): GameConfig = tuner?.invoke(k, c) ?: c
+
+    /** Növekszik minden állapotváltáskor (a reakcióidő mérése ebből tudja, hogy új esemény kezdődött). */
+    var stateSerial = 0; private set
+
     private var ownCovers: List<Cover> = emptyList()
 
     /** Ha meg van adva, a takarások közösek a többi préda-figurával. */
@@ -282,6 +298,14 @@ class Prey(
         if (!catchable) return TouchResult.IGNORED
         val d = hypot(tx - x, ty - y)
         if (d <= hitRadiusPx) {
+            if (style == PlayStyle.TV) {
+                // Cica-TV: a préda nem kapható el, az érintés próbálkozás; a préda elszalad.
+                if (state == PreyState.RUN || state == PreyState.PAUSE || state == PreyState.UNDER || state == PreyState.PEEK) {
+                    if (state == PreyState.PEEK) duck() else beginFlee(tx, ty)
+                    return TouchResult.FLEE
+                }
+                return TouchResult.MISS
+            }
             if (style == PlayStyle.HIDE) grab() else catchNow()
             return TouchResult.HIT
         }
@@ -405,6 +429,7 @@ class Prey(
     private fun setState(s: PreyState) {
         state = s
         stateTime = 0f
+        stateSerial++
     }
 
     private fun updateRun(dt: Float) {
@@ -691,7 +716,7 @@ class Prey(
         val k = pendingKind ?: return
         pendingKind = null
         kind = k
-        cfg = base.forKind(k).sized(sizeScale)
+        cfg = tuned(base.forKind(k).sized(sizeScale), k)
         if (coverSource == null) ownCovers = makeCovers()
         peeked = false
     }

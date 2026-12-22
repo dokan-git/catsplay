@@ -5,8 +5,28 @@ import kotlin.math.min
 /** A préda fajtája: eltérő mozgásmintával, mérettel és megjelenéssel (az újdonság tartja fenn az érdeklődést). */
 enum class PreyKind { MOUSE, INSECT, FISH, BIRD }
 
-/** Játékstílus: vadászat (a préda menekül/bujkál), vagy bújócska (szakaszosan a rejtekhely felé settenkedik; megfogva remeg). */
-enum class PlayStyle { HUNT, HIDE }
+/**
+ * Játékstílus: vadászat (a préda menekül/bujkál), bújócska (szakaszosan a rejtekhely felé settenkedik; megfogva remeg),
+ * vagy cica-TV (a préda nem kapható el: a macska nézi, vagy próbálkozik; a préda gyakrabban bújik és kukucskál).
+ */
+enum class PlayStyle { HUNT, HIDE, TV }
+
+/** A cica-TV mód beállításai: hosszabb adás, gyakoribb szereplőváltás, bújás és kikukucskálás, finálé nélkül. */
+fun GameConfig.tvMode(): GameConfig = copy(
+    gameDurationSec = 1200f,
+    finaleGraceSec = 0f,
+    hideFirstMin = 4f,
+    hideFirstMax = 8f,
+    hideCooldownMin = 8f,
+    hideCooldownMax = 16f,
+    coverChance = 0.5f,
+    coverCooldownMin = 4f,
+    coverCooldownMax = 9f,
+    peekChance = 0.7f,
+    rotateMin = 35f,
+    rotateMax = 55f,
+    boredomSec = 90f,
+)
 
 /** Játékmód: egyetlen préda, vagy "vegyes" (a játék időnként prédát vált). */
 enum class PreyMode(val kinds: List<PreyKind>) {

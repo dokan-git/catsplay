@@ -35,10 +35,19 @@ class GameSession(
     /** Egyszerre a képernyőn lévő figurák száma (1 = egyetlen préda). */
     val count: Int = 1,
     val style: PlayStyle = PlayStyle.HUNT,
+    /** A tanult macskaprofil (ízlés, sebesség); null = nincs tanulás, csak a [priorRates]. */
+    model: CatModel? = null,
 ) {
     init {
         config.validate()
     }
+
+    /** A használt macskaprofil; cserélhető (profilváltás), a hangolás a következő fajtaváltásnál érvényesül. */
+    var model: CatModel? = model
+        private set
+
+    private var obs = Observations()
+    private val reactedSerial = IntArray(count.coerceAtLeast(1)) { -1 }
 
     val stats: Map<PreyKind, KindStats> = PreyKind.entries.associateWith { KindStats() }
 
@@ -86,6 +95,10 @@ class GameSession(
 
     init {
         rotationLeft = nextRotation()
+        for (p in preys) {
+            p.tuner = { k, c -> this.model?.tune(c, k) ?: c }
+            p.retune()
+        }
         if (preys.size > 1) {
             for (p in preys) {
                 p.coverSource = { sharedCovers }
@@ -154,7 +167,10 @@ class GameSession(
         var left = d
         while (left > 1e-6f) {
             val step = min(left, config.maxStep)
-            for (p in preys) p.update(step)
+            for (p in preys) {
+                p.update(step)
+                p.state.moveClass()?.let { obs.addExposure(p.kind, it, step.toDouble()) }
+            }
             left -= step
         }
         for (p in preys) stats.getValue(p.kind).seconds += d.toDouble() / preys.size
@@ -214,6 +230,15 @@ class GameSession(
         }
         val nearest = hitPrey ?: preys.minByOrNull { hypot(x - it.x, y - it.y) }!!
         val kindStats = stats.getValue(nearest.kind)
+        // Mérés (a préda állapota az érintés előtti): mozgásosztály és reakcióidő az új esemény óta.
+        val touchedKind = nearest.kind
+        val touchedClass = nearest.state.moveClass()
+        val nearestIdx = preys.indexOf(nearest)
+        var reaction: Float? = null
+        if (touchedClass != null && touchedClass != MoveClass.STILL && reactedSerial[nearestIdx] != nearest.stateSerial) {
+            reaction = nearest.stateTime
+            reactedSerial[nearestIdx] = nearest.stateSerial
+        }
         var r = TouchResult.IGNORED
         lastHit = null
         if (hitPrey != null) {
@@ -227,6 +252,7 @@ class GameSession(
         touches++
         kindStats.touches++
         sinceTouch = 0f
+        obs.addTouch(touchedKind, touchedClass, r == TouchResult.HIT, reaction)
         if (r == TouchResult.HIT) {
             lastHit = hitPrey
             catches++
@@ -260,6 +286,21 @@ class GameSession(
         if (p.release() && finale && finaleCatchLeft < 0f) finaleCatchLeft = 0.6f
     }
 
+    /**
+     * Az eddig gyűjtött mérések átadása (és nullázása): a profilba építéshez, játék végén vagy profilváltáskor.
+     */
+    fun drainObservations(): Observations {
+        val o = obs
+        obs = Observations()
+        return o
+    }
+
+    /** Profilváltás: az új modell ízlése érvényesül (a préda azonnal újrahangolódik). */
+    fun switchModel(newModel: CatModel?) {
+        model = newModel
+        for (p in preys) p.retune()
+    }
+
     /** A legtöbb érintést kapott fajta (ha volt érintés). */
     fun favoriteKind(): PreyKind? =
         stats.entries.filter { it.value.touches > 0 }.maxByOrNull { it.value.touches }?.key
@@ -273,6 +314,17 @@ class GameSession(
     /** Súlyozott választás: a nagyobb érdeklődést kiváltó fajta gyakrabban jön, de a váltás mindig újdonság. */
     private fun pickNext(exclude: Collection<PreyKind>): PreyKind {
         val candidates = mode.kinds.filter { it !in exclude }.ifEmpty { mode.kinds }
+        val m = model
+        if (m != null) {
+            val recent = stats.mapValues { it.value.seconds.toFloat() }
+            val weights = candidates.map { m.weight(it, recent) }
+            var pick = random.nextFloat() * weights.sum()
+            for ((i, w) in weights.withIndex()) {
+                pick -= w
+                if (pick <= 0f) return candidates[i]
+            }
+            return candidates.last()
+        }
         fun rate(k: PreyKind): Float {
             val st = stats.getValue(k)
             return (st.touches + (priorRates[k] ?: 0f)) / (st.seconds.toFloat() / 60f + 1f)

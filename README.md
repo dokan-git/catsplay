@@ -108,3 +108,15 @@ Mind egy helyen: [`GameConfig.kt`](app/src/main/java/hu/catplay/game/GameConfig.
 - A játékot valódi eszközön és valódi macskán még **nem** próbáltuk ki; a mechanika hangolása a `GameConfig.kt` értékeivel várható. Az alkalmazkodás hatása hipotézis.
 - A megjelenés, az érintésérzet, a rezgés és a kamerafelvétel (tájolás, kamera kiválasztása) eszközön ellenőrzendő: ezeket csak fordítás-ellenőrzés és a játéklogika tesztjei fedik, valódi készüléken nem próbáltuk ki.
 - Játék csak felügyelettel, rövid (néhány perces) alkalmakkal; végül valódi játék vagy jutalom. Érdemes képernyővédő fóliát használni.
+
+
+## 0.4.0 újdonságai
+
+- **Videófelvétel újraírva** (Camera2 + MediaRecorder); a hibák oka látszik. Játék közben az oldalmenüből is indítható/leállítható.
+- **Kompakt kezdőképernyő**, görgetés nélkül.
+- **Cicaprofilok** (nem kötelező): név + fotó; a játékban az oldalmenüben a képre koppintva automatikusan vált.
+- **Oldalmenü a játékban**: húzd be a jobb szélről; videó, cicaváltás, játék vége (hosszú nyomás).
+- **Tanuló profil**: profilonként méri, melyik préda és milyen mozgás érdekes, a reakcióidőt és az elkapási arányt; ehhez igazítja a prédaválasztást és a tempót. (Hipotézis, valódi macskán még nem igazolt.)
+- **Statisztika**: játékidő, elkapás, reakcióidő, kedvenc préda/mozgás, napszak, utolsó menetek.
+- **Cica-TV mód**: a préda nem fogható el, a figyelem a lényeg; a gazdi 3 fokozatban értékeli, hogy lekötötte-e a cicát.
+- Nem ellenőrzött valódi eszközön: videófelvétel, kezelőfelület érzete, az adaptáció hatása.
